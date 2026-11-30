@@ -175,10 +175,12 @@ class BoxDeviceMap(DeviceMap[EntryT]):
     """A part of a service, read by name, which `BoxDeviceConnector` fills.
 
     The connector fills it when it connects, keyed by each name the service
-    serves in that part; its entries are never attributes. `EntryT` is
-    `Device` for entries of any kind, or the one type every entry has.
-    Declared with `Format.CHILD`, it adds every readable signal below it to
-    its parent's `read_configuration()`.
+    serves in that part; its entries are never attributes. Connecting again
+    with `force_reconnect=True` keeps the same entries and points them at the
+    boxes the service serves then, so an entry taken earlier keeps working.
+    `EntryT` is `Device` for entries of any kind, or the one type every entry
+    has. Declared with `Format.CHILD`, it adds every readable signal below it
+    to its parent's `read_configuration()`.
 
     ```python
     class MyStage(StandardReadable):
@@ -214,8 +216,11 @@ class BoxDeviceVector(DeviceVector[EntryT]):
     """A part of a service, read by number, which `BoxDeviceConnector` fills.
 
     The connector fills it when it connects, keyed by the number of each part
-    the service serves under it; its entries are never attributes. A subclass
-    may declare members of the vector itself, which are read by attribute.
+    the service serves under it; its entries are never attributes. Connecting
+    again with `force_reconnect=True` keeps the same entries and points them
+    at the boxes the service serves then, so an entry taken earlier keeps
+    working. A subclass may declare members of the vector itself, which are
+    read by attribute.
     Declared with `Format.CHILD`, it adds every readable signal below it,
     its own members included, to its parent's `read_configuration()`.
 
