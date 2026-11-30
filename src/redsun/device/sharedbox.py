@@ -316,6 +316,15 @@ def _filled(
             yield from _filled(declared[key], child, declared_only)
 
 
+def _declared_names(device: Device) -> set[str]:
+    """Return the served names the children of `device` stand for.
+
+    A child declared with a trailing underscore, such as `name_`, stands for
+    the name without it, which is how `ophyd-async`'s filler matches them.
+    """
+    return {name.rstrip("_") for name, _ in device.children()}
+
+
 def _entry_annotation(container: Device) -> Any:
     """Return the type argument `container` was subscripted with, as written."""
     if (subscripted := getattr(container, "__orig_class__", None)) is not None:
@@ -1007,7 +1016,7 @@ class BoxDeviceConnector(DeviceConnector):
             self._fill_map(device, description)
             return
         declared_only = self._declared_only and not isinstance(device, AllServed)
-        existing = {name for name, _ in device.children()}
+        existing = _declared_names(device)
         declared = (
             existing if declared_only and not isinstance(device, DeviceVector) else None
         )
@@ -1099,7 +1108,7 @@ class BoxDeviceConnector(DeviceConnector):
         TypeError
             A part below the vector is not numbered.
         """
-        declared = {name for name, _ in device.children()}
+        declared = _declared_names(device)
         self._fill_members(
             device,
             description,

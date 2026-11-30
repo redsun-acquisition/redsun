@@ -218,6 +218,18 @@ class MapAxis(Device):
     position: SignalRW[float]
 
 
+class ReservedName(Device):
+    name_: SignalRW[int]
+
+    def __init__(
+        self, prefix: str, name: str = "", *, declared_only: bool = False
+    ) -> None:
+        super().__init__(
+            name=name,
+            connector=BoxDeviceConnector(prefix, declared_only=declared_only),
+        )
+
+
 class Clashing(Device):
     exposure: SignalRW[float]
 
@@ -1307,3 +1319,24 @@ def test_all_served_warns_that_it_is_deprecated() -> None:
         match=r"removed in 0\.19\.0: declare a BoxDeviceMap\[Device\]",
     ):
         AllServed()
+
+
+@pytest.mark.parametrize("declared_only", [False, True])
+async def test_a_member_declared_with_a_trailing_underscore_is_filled(
+    declared_only: bool,
+) -> None:
+    """Fill a member declared as `name_` from the attribute the service serves as `name`."""
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = NamedController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    device = ReservedName(prefix, name="reserved", declared_only=declared_only)
+    try:
+        await device.connect(timeout=5)
+        await device.name_.set(3)
+        assert controller.name.get() == 3
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        device._connector.close()  # type: ignore[attr-defined]
