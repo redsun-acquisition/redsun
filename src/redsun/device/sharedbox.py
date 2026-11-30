@@ -61,6 +61,7 @@ from ..services._transports import SHAREDBOX_TRANSPORT
 if TYPE_CHECKING:
     import inspect
     from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Set as AbstractSet
 
     from event_model import DataKey, Limits
     from ophyd_async.core import Callback, SignalDatatype
@@ -350,6 +351,31 @@ def _check_entry(device: Device, name: str, kind: type[Device], held: Any) -> No
         raise TypeError(
             f"{device.name}: the service serves {name!r} as a {kind.__name__}, "
             f"and this map holds {_kind_text(held)}"
+        )
+
+
+def _check_clash(
+    device: Device,
+    name: str,
+    existing: AbstractSet[str],
+    description: ControllerDescription,
+) -> None:
+    """Refuse a served `name` that would shadow an attribute `device` already has.
+
+    The test is the one `ophyd-async`'s filler makes, an attribute that is
+    there and truthy, so a falsy one still reaches the filler, which renames
+    a reserved name with a trailing underscore.
+
+    Raises
+    ------
+    TypeError
+        `name` is not one of `existing` and `device` has a truthy attribute so named.
+    """
+    if name not in existing and getattr(device, name, None):
+        raise TypeError(
+            f"{controller_label(description)}: the service serves {name!r}, which "
+            f"would shadow {type(device).__name__}.{name}; rename it in the "
+            "service, or read this part through a BoxDeviceMap"
         )
 
 
@@ -961,18 +987,18 @@ class BoxDeviceConnector(DeviceConnector):
             self._fill_map(device, description)
             return
         declared_only = self._declared_only and not isinstance(device, AllServed)
+        existing = {name for name, _ in device.children()}
         declared = (
-            {name for name, _ in device.children()}
-            if declared_only and not isinstance(device, DeviceVector)
-            else None
+            existing if declared_only and not isinstance(device, DeviceVector) else None
         )
 
         def wanted(name: str) -> bool:
             return declared is None or name in declared
 
-        self._fill_members(device, description, wanted)
+        self._fill_members(device, description, wanted, existing)
         for key, child in description["children"].items():
             if wanted(key):
+                _check_clash(device, key, existing, description)
                 self._fill_child(device, key, child, declared_only)
 
     def _fill_members(
@@ -980,12 +1006,23 @@ class BoxDeviceConnector(DeviceConnector):
         device: Device,
         description: ControllerDescription,
         wanted: Callable[[str], bool],
+        existing: AbstractSet[str],
     ) -> None:
-        """Create, as attributes, the signals and commands `description` names that `wanted` keeps."""
+        """Create, as attributes, the signals and commands `description` names that `wanted` keeps.
+
+        `existing` names the children `device` had before it was filled, which
+        a served name fills rather than shadows.
+
+        Raises
+        ------
+        TypeError
+            A served name would shadow another attribute of `device`.
+        """
         box = description["box"]
         for name, attribute in description["attributes"].items():
             if wanted(name):
                 assert box is not None
+                _check_clash(device, name, existing, description)
                 backend = self._filler.fill_child_signal(
                     name, _SIGNALS[attribute["access"]]
                 )
@@ -993,6 +1030,7 @@ class BoxDeviceConnector(DeviceConnector):
         for name in description["commands"]:
             if wanted(name):
                 assert box is not None
+                _check_clash(device, name, existing, description)
                 self._filler.fill_child_command(name, TriggerableCommand)._bind(
                     self._boxes, _box_key(description), name
                 )
@@ -1046,6 +1084,7 @@ class BoxDeviceConnector(DeviceConnector):
             device,
             description,
             lambda name: not self._declared_only or name in declared,
+            declared,
         )
         held = _held(device)
         for key, child in description["children"].items():

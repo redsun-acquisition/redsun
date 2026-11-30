@@ -18,7 +18,7 @@ from mock_pkg.box_controller import (
     NamedController,
     TextController,
 )
-from mock_pkg.map_controller import MapController
+from mock_pkg.map_controller import ClashController, MapController
 from ophyd_async.core import (
     Device,
     DeviceMap,
@@ -218,6 +218,27 @@ class MapAxis(Device):
     position: SignalRW[float]
 
 
+class Clashing(Device):
+    exposure: SignalRW[float]
+
+    def __init__(
+        self, prefix: str, name: str = "", *, declared_only: bool = False
+    ) -> None:
+        super().__init__(
+            name=name,
+            connector=BoxDeviceConnector(prefix, declared_only=declared_only),
+        )
+
+
+class ClashingPart(Device):
+    part: AllServed
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
 class UnionMap(Device):
     detector: BoxDeviceMap[SignalR[int] | SignalRW[float]]
 
@@ -337,6 +358,18 @@ async def map_served() -> AsyncGenerator[tuple[MapController, str], None]:
     fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
     task = asyncio.create_task(fastcs.serve(interactive=False))
     yield controller, prefix
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest_asyncio.fixture
+async def clash_served() -> AsyncGenerator[str, None]:
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = ClashController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    yield prefix
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 
@@ -1225,3 +1258,40 @@ def test_a_union_entry_type_is_refused_when_the_parent_is_built(
         TypeError, match=rf"{field} takes one entry type, or Device for any"
     ):
         device("X", name="u")
+
+
+async def test_a_served_name_shadowing_an_attribute_is_named(clash_served: str) -> None:
+    """Name the served name, its place and the attribute it would shadow."""
+    device = Clashing(clash_served, name="clash")
+    try:
+        with pytest.raises(
+            TypeError,
+            match=r"root: the service serves 'set_name', which would shadow "
+            r"Clashing\.set_name; rename it in the service",
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_shadowing_name_in_an_all_served_part_is_named(
+    clash_served: str,
+) -> None:
+    """Name the clash inside an AllServed child as well."""
+    device = ClashingPart(clash_served, name="clash")
+    try:
+        with pytest.raises(
+            NotConnectedError, match=r"shadow AllServed\.set_name; rename it"
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_skipped_name_does_not_clash(clash_served: str) -> None:
+    """Connect a declared_only device whose service serves a name it skips."""
+    device = Clashing(clash_served, name="clash", declared_only=True)
+    try:
+        await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
