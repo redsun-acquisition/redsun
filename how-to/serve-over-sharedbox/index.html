@@ -6559,8 +6559,9 @@ session can set, a state it can read and a command it can run:</p>
   <a href="../../explanation/glossary/#prefix">prefix</a> the session gave the process, and
   stops when the session asks. Run alone, the service has no session, so it
   passes <code>MYAPP:DET</code> instead.</li>
-<li>Once the boxes exist, it prints the <code>ready</code> text the declaration gives, so
-  the session never connects a device before the service serves.</li>
+<li>Once the controller has connected and the boxes hold its values and answer
+  requests, <code>serve_controller</code> prints the <code>ready</code> text the declaration gives,
+  so the session never connects a device before the service serves.</li>
 <li><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;configure_logging&lt;/span&gt;" href="../../reference/api/services/#redsun.services.configure_logging"><code>configure_logging</code></a> sends the records
   of <code>fastcs</code> to the session, as on the other transports.</li>
 </ul>
