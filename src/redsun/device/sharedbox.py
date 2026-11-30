@@ -828,18 +828,22 @@ class BoxDeviceConnector(DeviceConnector):
     itself and its children from what the index describes. A child gets its
     part of the description from its parent.
 
-    A declared `DeviceMap` takes one entry per attribute of its part of the
+    A declared `DeviceMap` takes one signal per attribute of its part of the
     service, keyed by the attribute's name; an attribute whose signal type
-    the map does not hold fails `connect`, naming it. A map in mock mode
-    stays empty.
+    the map does not hold fails `connect`, naming it. A declared
+    [`BoxDeviceMap`][redsun.device.sharedbox.BoxDeviceMap] or
+    [`BoxDeviceVector`][redsun.device.sharedbox.BoxDeviceVector] takes every
+    entry of its part that its entry type allows. A map in mock mode stays
+    empty.
 
     Parameters
     ----------
     declared_only
         Fill only the signals, commands and children the device declares,
         and skip the rest of what the service serves. Declared children
-        follow the same rule, except that a declared `DeviceVector` takes
-        every entry the service serves and a declared
+        follow the same rule, except that a declared `DeviceVector`,
+        `BoxDeviceMap` or `BoxDeviceVector` takes every entry the service
+        serves, and a declared
         [`AllServed`][redsun.device.sharedbox.AllServed] takes everything
         served below it.
     """
