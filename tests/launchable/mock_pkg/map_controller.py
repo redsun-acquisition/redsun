@@ -143,3 +143,21 @@ class MapController(Controller):
         lasers.add_attribute("off_after_run", AttrRW(Bool()))
         lasers.add_attribute("power_limit", AttrR(Float()))
         self.lasers = lasers
+
+
+class ClashPart(Controller):
+    """A part serving a name every device already has."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_name = AttrR(Int())
+
+
+class ClashController(Controller):
+    """A controller serving, at the top and in a part, a name every device already has."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.exposure = AttrRW(Float())
+        self.set_name = AttrR(Int())
+        self.part = ClashPart()
