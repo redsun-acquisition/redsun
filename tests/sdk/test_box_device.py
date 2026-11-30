@@ -1135,7 +1135,7 @@ async def test_a_box_device_map_of_each_form_is_filled_by_key(
     await gain.set(4)
     assert controller.detector.gain.get() == 4
     mode: Any = detector["mode"]
-    assert await mode.get_value() is not None
+    assert await mode.get_value() == "IDLE"
     region: Any = detector["region"]
     assert region["width"].name == "board-detector-region-width"
     assert isinstance(map_board.axes["x"], MapAxis)
@@ -1199,7 +1199,10 @@ async def test_a_value_type_the_map_does_not_hold_fails_connect(
     """Fail connect, naming the attribute, when a typed map gets another value type."""
     device = FloatCounters(map_served[1], name="floats")
     try:
-        with pytest.raises(NotConnectedError, match="pixel"):
+        with pytest.raises(
+            NotConnectedError,
+            match=r"pixel is declared as .*float.* but the service serves int",
+        ):
             await device.connect(timeout=5)
     finally:
         device._connector.close()  # type: ignore[attr-defined]
