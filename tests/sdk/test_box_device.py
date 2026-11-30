@@ -218,6 +218,20 @@ class MapAxis(Device):
     position: SignalRW[float]
 
 
+class UnionMap(Device):
+    detector: BoxDeviceMap[SignalR[int] | SignalRW[float]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(name=name, connector=BoxDeviceConnector(prefix))
+
+
+class UnionVector(Device):
+    lasers: BoxDeviceVector[LaserBlock | MapAxis]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(name=name, connector=BoxDeviceConnector(prefix))
+
+
 class MapBoard(StandardReadable):
     exposure: SignalRW[float]
     axes: Annotated[BoxDeviceMap[MapAxis], Format.CHILD]
@@ -1193,3 +1207,21 @@ async def test_a_map_connects_empty_in_mock_mode() -> None:
     await board.connect(mock=True)
     assert dict(board.detector) == {}
     assert sorted(board.lasers) == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("device", "field"),
+    [
+        (UnionMap, "UnionMap.detector: a BoxDeviceMap"),
+        (UnionVector, "UnionVector.lasers: a BoxDeviceVector"),
+    ],
+    ids=["map", "vector"],
+)
+def test_a_union_entry_type_is_refused_when_the_parent_is_built(
+    device: Any, field: str
+) -> None:
+    """Refuse a map or a vector whose entry type is a union, naming the field."""
+    with pytest.raises(
+        TypeError, match=rf"{field} takes one entry type, or Device for any"
+    ):
+        device("X", name="u")
