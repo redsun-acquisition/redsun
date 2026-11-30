@@ -177,12 +177,12 @@ class BoxDeviceMap(DeviceMap[EntryT]):
     The connector fills it when it connects, keyed by each name the service
     serves in that part; its entries are never attributes. `EntryT` is
     `Device` for entries of any kind, or the one type every entry has.
-    Declared with `Format.CHILD`, it reports every readable signal below it
-    as configuration.
+    Declared with `Format.CHILD`, it adds every readable signal below it to
+    its parent's `read_configuration()`.
 
     ```python
     class MyStage(StandardReadable):
-        detector: A[BoxDeviceMap[Device], Format.CHILD]
+        detector: Annotated[BoxDeviceMap[Device], Format.CHILD]
 
 
     stage.detector["gain"]
@@ -216,8 +216,8 @@ class BoxDeviceVector(DeviceVector[EntryT]):
     The connector fills it when it connects, keyed by the number of each part
     the service serves under it; its entries are never attributes. A subclass
     may declare members of the vector itself, which are read by attribute.
-    Declared with `Format.CHILD`, it reports every readable signal below it
-    as configuration, its own members included.
+    Declared with `Format.CHILD`, it adds every readable signal below it,
+    its own members included, to its parent's `read_configuration()`.
 
     ```python
     class Lasers(BoxDeviceVector[LaserBlock]):
