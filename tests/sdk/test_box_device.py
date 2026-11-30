@@ -344,7 +344,8 @@ async def board_served() -> AsyncGenerator[tuple[BoardController, str], None]:
 async def board(
     board_served: tuple[BoardController, str],
 ) -> AsyncGenerator[Board, None]:
-    device = Board(board_served[1], name="board")
+    with pytest.warns(DeprecationWarning):
+        device = Board(board_served[1], name="board")
     await device.connect(timeout=5)
     yield device
     device._connector.close()  # type: ignore[attr-defined]
@@ -1019,7 +1020,8 @@ async def test_a_child_that_takes_all_served_gets_its_whole_subtree(
 
 async def test_a_map_and_an_all_served_child_connect_empty_in_mock_mode() -> None:
     """Connect a device declaring a map and an `AllServed` child without a service."""
-    device = Board("absent", name="board")
+    with pytest.warns(DeprecationWarning):
+        device = Board("absent", name="board")
     await device.connect(mock=True)
     assert dict(device.lasers) == {}
     assert list(device.detector.children()) == []
@@ -1278,7 +1280,8 @@ async def test_a_shadowing_name_in_an_all_served_part_is_named(
     clash_served: str,
 ) -> None:
     """Name the clash inside an AllServed child as well."""
-    device = ClashingPart(clash_served, name="clash")
+    with pytest.warns(DeprecationWarning):
+        device = ClashingPart(clash_served, name="clash")
     try:
         with pytest.raises(
             NotConnectedError, match=r"shadow AllServed\.set_name; rename it"
@@ -1295,3 +1298,12 @@ async def test_a_skipped_name_does_not_clash(clash_served: str) -> None:
         await device.connect(timeout=5)
     finally:
         device._connector.close()  # type: ignore[attr-defined]
+
+
+def test_all_served_warns_that_it_is_deprecated() -> None:
+    """Warn, naming BoxDeviceMap[Device], when an AllServed is created."""
+    with pytest.warns(
+        DeprecationWarning,
+        match=r"removed in 0\.19\.0: declare a BoxDeviceMap\[Device\]",
+    ):
+        AllServed()
