@@ -269,7 +269,7 @@ def print_describe(report: DescribeReport) -> None:
             filled = ", ".join(f"{p.name} ({p.type})" for p in component.session)
             typer.echo(f"    the session fills: {filled}")
     if report.problems:
-        typer.echo("Problems:")
+        typer.echo("problems:")
         for problem in report.problems:
             typer.echo(f"  {problem.where}: {problem.message}")
 

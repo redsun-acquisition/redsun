@@ -441,6 +441,24 @@ def test_describe_prints_one_entry_as_json(mock_plugin: None) -> None:
     assert [c["plugin_id"] for c in report["components"]] == ["mock-motor"]
 
 
+def test_describe_prints_a_line_for_each_key(mock_plugin: None) -> None:
+    """Print each key with its type and its default or whether it is required, then the problems."""
+    done = runner.invoke(app, ["describe", "mock-bundle"], env=WIDE)
+
+    lines = done.output.splitlines()
+    assert "    prefix: string, required, or from a service" in lines
+    assert "    workers: integer or null = null" in lines
+    assert "    step: number = 1.0" in lines
+    assert "    label: string, required" in lines
+    assert "    note: string or null = null" in lines
+    assert "    calibration: Calibration, optional" in lines
+    assert (
+        "    the session fills: calibration (mock_bundle.described.Calibration)"
+        in lines
+    )
+    assert "problems:" in lines
+
+
 def test_describe_exits_1_on_a_problem(mock_plugin: None) -> None:
     """Exit with 1 and name the parameter at fault when a component has a problem."""
     done = runner.invoke(app, ["describe", "mock-bundle", "described"], env=WIDE)
