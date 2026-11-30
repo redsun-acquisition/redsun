@@ -215,7 +215,7 @@ def _put_handler(
 
     async def put(raw: object) -> object:
         field.publish(setpoint=raw)
-        await attribute.put(_from_box(attribute.datatype, raw), sync_setpoint=True)
+        await attribute.put(_from_box(attribute.datatype, raw))
         if not isinstance(attribute, AttrR):
             field.publish(value=raw)
         return raw
@@ -281,7 +281,6 @@ class BoxTransport(Transport):
                 version=1,
                 description=description,
             )
-            self._published.set()
         except BaseException:
             self._close()
             raise
@@ -363,6 +362,7 @@ class BoxTransport(Transport):
             for api, node in self._nodes:
                 if node["box"] is not None:
                     await self._serve_box(api, self._boxes[node["box"]])
+            self._published.set()
             await asyncio.Event().wait()
         finally:
             self._close()
@@ -378,13 +378,18 @@ class BoxTransport(Transport):
                 attribute.add_on_update_callback(callback)
                 await callback(attribute.get())
             if isinstance(attribute, AttrW):
+                sync = partial(self._sync_setpoint, box, name, attribute)
+                attribute.add_sync_setpoint_callback(sync)
+                if isinstance(attribute, AttrR):
+                    # the first reads ran before serve, with no sync callback to call
+                    await sync(attribute.get())
                 field = getattr(box, field_name(name))
                 field.serve(_put_handler(field, attribute))
         for name, command in api.command_methods.items():
             getattr(box, field_name(name)).serve(_command_handler(command))
 
     async def reachable(self) -> None:
-        """Return once the index is published."""
+        """Return once the boxes hold the controller's values and answer requests."""
         await self._published.wait()
 
     async def _update(
@@ -399,6 +404,22 @@ class BoxTransport(Transport):
             raise ValueError(
                 f"attribute {name!r} cannot be written to its box: {exc}"
             ) from exc
+
+    async def _sync_setpoint(
+        self, box: SharedBox, name: str, attribute: AttrW[DType_T], value: DType_T
+    ) -> None:
+        """Write `value` to the box as the setpoint of the attribute `name`.
+
+        A write-only attribute has no reading, so `value` is its value too.
+        """
+        if box.closed:
+            return
+        raw = _to_box(name, attribute.datatype, value)
+        field = getattr(box, field_name(name))
+        if isinstance(attribute, AttrR):
+            field.publish(setpoint=raw)
+        else:
+            field.publish(value=raw, setpoint=raw)
 
     def _close(self) -> None:
         """Close and unlink every box and the index."""

@@ -4,7 +4,8 @@ import asyncio
 import enum
 import json
 import re
-from typing import TYPE_CHECKING, Any, ClassVar, cast, get_args, get_origin
+import warnings
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, get_args, get_origin
 
 import numpy as np
 from bluesky.protocols import Location, Reading
@@ -25,6 +26,8 @@ from ophyd_async.core import (
     StrictEnum,
     TriggerableCommand,
     make_datakey,
+    merge_gathered_dicts,
+    walk_devices,
 )
 from ophyd_async.core._device_filler import _get_device_dict_child_datatype
 from ophyd_async.core._signal_backend import make_metadata
@@ -41,6 +44,7 @@ from sharedbox import (
 from redsun.aio import cancel_task
 from redsun.log import logger
 
+from .._structural import is_union
 from ..services._layout import (
     AttributeDescription,
     ControllerDescription,
@@ -57,7 +61,8 @@ from ..services._transports import SHAREDBOX_TRANSPORT
 
 if TYPE_CHECKING:
     import inspect
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Set as AbstractSet
 
     from event_model import DataKey, Limits
     from ophyd_async.core import Callback, SignalDatatype
@@ -67,6 +72,8 @@ __all__ = [
     "AllServed",
     "BoxCommandBackend",
     "BoxDeviceConnector",
+    "BoxDeviceMap",
+    "BoxDeviceVector",
     "BoxPutError",
     "BoxSignalBackend",
     "ServiceExitedError",
@@ -75,6 +82,9 @@ __all__ = [
 
 _ATTACH_RETRY = 0.1
 """Seconds between attempts to attach a service's index."""
+
+EntryT = TypeVar("EntryT", bound=Device)
+"""The type of the entries a `BoxDeviceMap` or a `BoxDeviceVector` holds."""
 
 _DATATYPES: dict[str, type] = {
     "int": int,
@@ -104,12 +114,139 @@ class AllServed(Device):
     child of its part of the service, and its children the same way, even
     when the device above it connects with `declared_only=True`.
 
+    Deprecated, and removed in 0.19.0: declare a `BoxDeviceMap[Device]` and
+    read its entries by key.
+
     ```python
     class Flyer(Device):
         exposure: SignalRW[float]
         detector: AllServed
     ```
+
+    Warns
+    -----
+    DeprecationWarning
+        Whenever one is created.
     """
+
+    def __init__(
+        self, name: str = "", connector: DeviceConnector | None = None
+    ) -> None:
+        warnings.warn(
+            "AllServed is deprecated and will be removed in 0.19.0: declare a "
+            "BoxDeviceMap[Device] and read its entries by key",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__(name=name, connector=connector)
+
+
+def _readable_below(device: Device) -> list[SignalR[Any]]:
+    """Return every signal below `device` that can be read, at any depth."""
+    return [d for d in walk_devices(device).values() if isinstance(d, SignalR)]
+
+
+async def _configuration_readings(device: Device) -> dict[str, Reading[Any]]:
+    """Return the readings of every readable signal below `device`."""
+    return await merge_gathered_dicts([s.read() for s in _readable_below(device)])
+
+
+async def _configuration_keys(device: Device) -> dict[str, DataKey]:
+    """Return the data keys of every readable signal below `device`."""
+    return await merge_gathered_dicts([s.describe() for s in _readable_below(device)])
+
+
+def _expose_entry_type(cls: Any, box: type, plain: Any) -> None:
+    """Add `plain[T]` to the bases of `cls` when it subclasses `box[T]` directly.
+
+    `ophyd-async` finds a container's entry type only on a direct
+    `DeviceMap[T]` or `DeviceVector[T]` base, so it would refuse a subclass of
+    `BoxDeviceVector[T]` when the subclass's parent is built.
+    """
+    # shortcut: drop this once ophyd-async looks for the entry type on any base
+    # whose origin subclasses DeviceMap or DeviceVector
+    for base in cls.__dict__.get("__orig_bases__", ()):
+        if get_origin(base) is box:
+            cls.__orig_bases__ = (*cls.__orig_bases__, plain[get_args(base)[0]])
+            return
+
+
+class BoxDeviceMap(DeviceMap[EntryT]):
+    """A part of a service, read by name, which `BoxDeviceConnector` fills.
+
+    The connector fills it when it connects, keyed by each name the service
+    serves in that part; its entries are never attributes. `EntryT` is
+    `Device` for entries of any kind, or the one type every entry has.
+    Declared with `Format.CHILD`, it adds every readable signal below it to
+    its parent's `read_configuration()`.
+
+    ```python
+    class MyStage(StandardReadable):
+        detector: Annotated[BoxDeviceMap[Device], Format.CHILD]
+
+
+    stage.detector["gain"]
+    ```
+    """
+
+    # an __eq__ of its own sets __hash__ to None, so it is put back
+    __hash__ = DeviceMap.__hash__
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Let `ophyd-async` find the entry type of a subclass."""
+        super().__init_subclass__(**kwargs)
+        _expose_entry_type(cls, BoxDeviceMap, DeviceMap)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare by identity, as two maps with the same entries are still two."""
+        return self is other
+
+    async def read_configuration(self) -> dict[str, Reading[Any]]:
+        """Return the readings of every readable signal below the map."""
+        return await _configuration_readings(self)
+
+    async def describe_configuration(self) -> dict[str, DataKey]:
+        """Return the data keys of every readable signal below the map."""
+        return await _configuration_keys(self)
+
+
+class BoxDeviceVector(DeviceVector[EntryT]):
+    """A part of a service, read by number, which `BoxDeviceConnector` fills.
+
+    The connector fills it when it connects, keyed by the number of each part
+    the service serves under it; its entries are never attributes. A subclass
+    may declare members of the vector itself, which are read by attribute.
+    Declared with `Format.CHILD`, it adds every readable signal below it,
+    its own members included, to its parent's `read_configuration()`.
+
+    ```python
+    class Lasers(BoxDeviceVector[LaserBlock]):
+        off_after_run: SignalRW[bool]
+
+
+    stage.lasers[1].enable
+    ```
+    """
+
+    # an __eq__ of its own sets __hash__ to None, so it is put back
+    __hash__ = DeviceVector.__hash__
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Let `ophyd-async` find the entry type of a subclass such as `Lasers`."""
+        super().__init_subclass__(**kwargs)
+        _expose_entry_type(cls, BoxDeviceVector, DeviceVector)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare by identity, as two vectors with the same entries are still two."""
+        return self is other
+
+    async def read_configuration(self) -> dict[str, Reading[Any]]:
+        """Return the readings of every readable signal below the vector."""
+        return await _configuration_readings(self)
+
+    async def describe_configuration(self) -> dict[str, DataKey]:
+        """Return the data keys of every readable signal below the vector."""
+        return await _configuration_keys(self)
 
 
 class BoxPutError(Exception):
@@ -164,7 +301,9 @@ def _filled(
     device: Device, description: ControllerDescription, declared_only: bool
 ) -> Iterator[ControllerDescription]:
     """Yield `description` and the controllers below it that `device` fills, parents first."""
-    if not declared_only or isinstance(device, (DeviceVector, AllServed)):
+    if not declared_only or isinstance(
+        device, (DeviceVector, AllServed, BoxDeviceMap, BoxDeviceVector)
+    ):
         # shortcut: a vector's entries are made by the fill, after the boxes are
         # attached, so everything below it is attached; filter by the entry type
         # if a vector entry ever leaves out a sub-controller with a box
@@ -175,6 +314,98 @@ def _filled(
     for key, child in description["children"].items():
         if key in declared:
             yield from _filled(declared[key], child, declared_only)
+
+
+def _declared_names(device: Device) -> set[str]:
+    """Return the served names the children of `device` stand for.
+
+    A child declared with a trailing underscore, such as `name_`, stands for
+    the name without it, which is how `ophyd-async`'s filler matches them.
+    """
+    return {name.rstrip("_") for name, _ in device.children()}
+
+
+def _entry_annotation(container: Device) -> Any:
+    """Return the type argument `container` was subscripted with, as written."""
+    if (subscripted := getattr(container, "__orig_class__", None)) is not None:
+        return next(iter(get_args(subscripted)), None)
+    for base in getattr(type(container), "__orig_bases__", ()):
+        if args := get_args(base):
+            return args[0]
+    return None
+
+
+def _held(container: Device) -> Any:
+    """Return the entry type `container` holds, or `Device` when it names none."""
+    held = _get_device_dict_child_datatype(container)
+    if isinstance(held, type) or get_origin(held) is not None:
+        return held
+    return Device
+
+
+def _is_signal_kind(held: Any) -> bool:
+    """Tell whether `held` is a kind of signal or command, which holds no part."""
+    origin = get_origin(held) or held
+    return isinstance(origin, type) and issubclass(
+        origin, (SignalR, SignalW, TriggerableCommand)
+    )
+
+
+def _kind_text(kind: Any) -> str:
+    """Return `kind` as code writes it, such as `SignalR[int]`."""
+    origin = get_origin(kind) or kind
+    name = getattr(origin, "__name__", str(origin))
+    if args := get_args(kind):
+        return f"{name}[{', '.join(getattr(a, '__name__', str(a)) for a in args)}]"
+    return name
+
+
+def _value_type(held: Any) -> Any:
+    """Return the value type of a signal kind such as `SignalR[int]`, or `None`."""
+    args = get_args(held)
+    return args[0] if args and _is_signal_kind(held) else None
+
+
+def _check_entry(device: Device, name: str, kind: type[Device], held: Any) -> None:
+    """Refuse an entry `name` served as a `kind` that the entry type `held` is not.
+
+    Raises
+    ------
+    TypeError
+        `held` is not `Device`, and `kind` is not its kind.
+    """
+    if held is Device:
+        return
+    if (get_origin(held) or held) is not kind:
+        raise TypeError(
+            f"{device.name}: the service serves {name!r} as a {kind.__name__}, "
+            f"and this map holds {_kind_text(held)}"
+        )
+
+
+def _check_clash(
+    device: Device,
+    name: str,
+    existing: AbstractSet[str],
+    description: ControllerDescription,
+) -> None:
+    """Refuse a served `name` that would shadow an attribute `device` already has.
+
+    The test is the one `ophyd-async`'s filler makes, an attribute that is
+    there and truthy, so a falsy one still reaches the filler, which renames
+    a reserved name with a trailing underscore.
+
+    Raises
+    ------
+    TypeError
+        `name` is not one of `existing` and `device` has a truthy attribute so named.
+    """
+    if name not in existing and getattr(device, name, None):
+        raise TypeError(
+            f"{controller_label(description)}: the service serves {name!r}, which "
+            f"would shadow {type(device).__name__}.{name}; rename it in the "
+            "service, or read this part through a BoxDeviceMap"
+        )
 
 
 def _attached_name(boxes: Mapping[str, SharedBox], key: str) -> str:
@@ -597,18 +828,22 @@ class BoxDeviceConnector(DeviceConnector):
     itself and its children from what the index describes. A child gets its
     part of the description from its parent.
 
-    A declared `DeviceMap` takes one entry per attribute of its part of the
+    A declared `DeviceMap` takes one signal per attribute of its part of the
     service, keyed by the attribute's name; an attribute whose signal type
-    the map does not hold fails `connect`, naming it. A map in mock mode
-    stays empty.
+    the map does not hold fails `connect`, naming it. A declared
+    [`BoxDeviceMap`][redsun.device.sharedbox.BoxDeviceMap] or
+    [`BoxDeviceVector`][redsun.device.sharedbox.BoxDeviceVector] takes every
+    entry of its part that its entry type allows. A map in mock mode stays
+    empty.
 
     Parameters
     ----------
     declared_only
         Fill only the signals, commands and children the device declares,
         and skip the rest of what the service serves. Declared children
-        follow the same rule, except that a declared `DeviceVector` takes
-        every entry the service serves and a declared
+        follow the same rule, except that a declared `DeviceVector`,
+        `BoxDeviceMap` or `BoxDeviceVector` takes every entry the service
+        serves, and a declared
         [`AllServed`][redsun.device.sharedbox.AllServed] takes everything
         served below it.
     """
@@ -624,7 +859,14 @@ class BoxDeviceConnector(DeviceConnector):
         self._is_filled = False
 
     def create_children_from_annotations(self, device: Device) -> None:
-        """Create the signals, commands and children the device declares."""
+        """Create the signals, commands and children the device declares.
+
+        Raises
+        ------
+        TypeError
+            A declared `BoxDeviceMap` or `BoxDeviceVector` has a union entry
+            type.
+        """
         if hasattr(self, "_filler"):
             return
         self._filler: DeviceFiller[
@@ -642,6 +884,19 @@ class BoxDeviceConnector(DeviceConnector):
         ):
             list(create(filled=False))
         self._filler.check_created()
+        for name, child in device.children():
+            if isinstance(child, (BoxDeviceMap, BoxDeviceVector)) and is_union(
+                _entry_annotation(child)
+            ):
+                box = (
+                    "BoxDeviceMap"
+                    if isinstance(child, BoxDeviceMap)
+                    else "BoxDeviceVector"
+                )
+                raise TypeError(
+                    f"{type(device).__name__}.{name}: a {box} takes one entry "
+                    "type, or Device for any"
+                )
 
     async def connect_mock(self, device: Device, mock: DeviceMock[Device]) -> None:
         """Connect with mock backends, needing no service."""
@@ -755,23 +1010,52 @@ class BoxDeviceConnector(DeviceConnector):
 
     def _fill(self, device: Device, description: ControllerDescription) -> None:
         """Create the signals, commands and children `description` names."""
+        if isinstance(device, BoxDeviceMap):
+            self._fill_box_map(device, description)
+            return
+        if isinstance(device, BoxDeviceVector):
+            self._fill_box_vector(device, description)
+            return
         if isinstance(device, DeviceMap):
             self._fill_map(device, description)
             return
-        box = description["box"]
         declared_only = self._declared_only and not isinstance(device, AllServed)
+        existing = _declared_names(device)
         declared = (
-            {name for name, _ in device.children()}
-            if declared_only and not isinstance(device, DeviceVector)
-            else None
+            existing if declared_only and not isinstance(device, DeviceVector) else None
         )
 
         def wanted(name: str) -> bool:
             return declared is None or name in declared
 
+        self._fill_members(device, description, wanted, existing)
+        for key, child in description["children"].items():
+            if wanted(key):
+                _check_clash(device, key, existing, description)
+                self._fill_child(device, key, child, declared_only)
+
+    def _fill_members(
+        self,
+        device: Device,
+        description: ControllerDescription,
+        wanted: Callable[[str], bool],
+        existing: AbstractSet[str],
+    ) -> None:
+        """Create, as attributes, the signals and commands `description` names that `wanted` keeps.
+
+        `existing` names the children `device` had before it was filled, which
+        a served name fills rather than shadows.
+
+        Raises
+        ------
+        TypeError
+            A served name would shadow another attribute of `device`.
+        """
+        box = description["box"]
         for name, attribute in description["attributes"].items():
             if wanted(name):
                 assert box is not None
+                _check_clash(device, name, existing, description)
                 backend = self._filler.fill_child_signal(
                     name, _SIGNALS[attribute["access"]]
                 )
@@ -779,12 +1063,96 @@ class BoxDeviceConnector(DeviceConnector):
         for name in description["commands"]:
             if wanted(name):
                 assert box is not None
+                _check_clash(device, name, existing, description)
                 self._filler.fill_child_command(name, TriggerableCommand)._bind(
                     self._boxes, _box_key(description), name
                 )
+
+    def _fill_box_map(
+        self, device: BoxDeviceMap[Any], description: ControllerDescription
+    ) -> None:
+        """Fill `device` with one entry per part of `description`, keyed by its served name.
+
+        Raises
+        ------
+        TypeError
+            The service serves an entry the map's entry type does not allow.
+        """
+        held = _held(device)
+        key = _box_key(description)
+        for name, attribute in description["attributes"].items():
+            kind = _SIGNALS[attribute["access"]]
+            _check_entry(device, name, kind, held)
+            backend: BoxSignalBackend[Any] = BoxSignalBackend(_value_type(held))
+            device[name] = kind(backend)
+            backend._bind(self._boxes, key, name, attribute)
+        for name in description["commands"]:
+            _check_entry(device, name, TriggerableCommand, held)
+            command = _command_backend(None)
+            device[name] = TriggerableCommand(command)
+            command._bind(self._boxes, key, name)
+        for name, child in description["children"].items():
+            if _is_signal_kind(held):
+                raise TypeError(
+                    f"{device.name}: the service serves the part {name!r}, and "
+                    f"this map holds {_kind_text(held)}"
+                )
+            device[name] = self._map_entry(held, child)
+
+    def _fill_box_vector(
+        self, device: BoxDeviceVector[Any], description: ControllerDescription
+    ) -> None:
+        """Fill the members `device` declares, and its entries by the number of each part.
+
+        The vector's own attributes and commands are filled as any device's
+        are: an undeclared one only without `declared_only`.
+
+        Raises
+        ------
+        TypeError
+            A part below the vector is not numbered.
+        """
+        declared = _declared_names(device)
+        self._fill_members(
+            device,
+            description,
+            lambda name: not self._declared_only or name in declared,
+            declared,
+        )
+        held = _held(device)
         for key, child in description["children"].items():
-            if wanted(key):
-                self._fill_child(device, key, child, declared_only)
+            if not key.isdigit():
+                raise TypeError(
+                    f"{controller_label(description)}: the service serves the part "
+                    f"{key!r} below a BoxDeviceVector, which holds numbered parts only"
+                )
+            device[int(key)] = self._map_entry(held, child)
+
+    def _map_entry(self, held: Any, child: ControllerDescription) -> Device:
+        """Return the entry a box map or vector holding `held` makes of the part `child`.
+
+        A map of any entries makes a `BoxDeviceMap[Device]`, or a
+        `BoxDeviceVector` of them when the part's own parts are all numbered;
+        any other holds a `held`, filled from `child` on connect.
+        """
+        connector = BoxDeviceConnector()
+        entry: Device
+        if held is Device:
+            numbered = bool(child["children"]) and all(
+                part.isdigit() for part in child["children"]
+            )
+            entry = (
+                BoxDeviceVector[BoxDeviceMap[Device]](connector=connector)
+                if numbered
+                else BoxDeviceMap[Device](connector=connector)
+            )
+        else:
+            entry = held(connector=connector)
+        connector._description = child
+        connector._boxes = self._boxes
+        connector._is_child = True
+        connector._declared_only = self._declared_only
+        return entry
 
     def _fill_map(
         self, device: DeviceMap[Any], description: ControllerDescription
