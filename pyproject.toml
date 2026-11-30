@@ -267,6 +267,7 @@ module = [
     "redsun.services.sharedbox",
     "mock_pkg.board_controller",
     "mock_pkg.box_controller",
+    "mock_pkg.map_controller",
 ]
 disable_error_code = ["misc", "untyped-decorator"]
 
