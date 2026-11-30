@@ -56,8 +56,9 @@ Then serve it with [`serve_controller`][redsun.services.serve_controller] and a
   [prefix](../explanation/glossary.md#prefix) the session gave the process, and
   stops when the session asks. Run alone, the service has no session, so it
   passes `MYAPP:DET` instead.
-- Once the boxes exist, it prints the `ready` text the declaration gives, so
-  the session never connects a device before the service serves.
+- Once the controller has connected and the boxes hold its values and answer
+  requests, `serve_controller` prints the `ready` text the declaration gives,
+  so the session never connects a device before the service serves.
 - [`configure_logging`][redsun.services.configure_logging] sends the records
   of `fastcs` to the session, as on the other transports.
 
