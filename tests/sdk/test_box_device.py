@@ -1226,6 +1226,39 @@ async def test_maps_stay_key_only_without_declared_only(
         board._connector.close()  # type: ignore[attr-defined]
 
 
+async def test_a_reconnect_keeps_the_entries_of_a_map_and_a_vector() -> None:
+    """Keep the same map and vector entries across a reconnect to a restarted service, and write through them to it."""
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = MapController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    board = MapBoard(prefix, name="board")
+    await board.connect(timeout=5)
+    gain = board.detector["gain"]
+    laser = board.lasers[1]
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    restarted = MapController()
+    restarted.set_path([prefix])
+    fastcs = FastCS(restarted, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    try:
+        await board.connect(timeout=5, force_reconnect=True)
+        assert board.detector["gain"] is gain
+        assert board.lasers[1] is laser
+        assert isinstance(gain, SignalRW)
+        await gain.set(6)
+        assert restarted.detector.gain.get() == 6
+        await laser.enable.set(True)
+        assert await laser.enable.get_value() is True
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        board._connector.close()  # type: ignore[attr-defined]
+
+
 async def test_a_reconnect_refuses_a_map_part_that_changed() -> None:
     """Raise when a restarted service serves another map part than the device was filled from."""
     prefix = f"T{uuid4().hex[:8]}"
