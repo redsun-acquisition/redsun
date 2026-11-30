@@ -4,7 +4,7 @@ import asyncio
 import enum
 import json
 import re
-from typing import TYPE_CHECKING, Any, ClassVar, cast, get_args, get_origin
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, get_args, get_origin
 
 import numpy as np
 from bluesky.protocols import Location, Reading
@@ -25,6 +25,8 @@ from ophyd_async.core import (
     StrictEnum,
     TriggerableCommand,
     make_datakey,
+    merge_gathered_dicts,
+    walk_devices,
 )
 from ophyd_async.core._device_filler import _get_device_dict_child_datatype
 from ophyd_async.core._signal_backend import make_metadata
@@ -67,6 +69,8 @@ __all__ = [
     "AllServed",
     "BoxCommandBackend",
     "BoxDeviceConnector",
+    "BoxDeviceMap",
+    "BoxDeviceVector",
     "BoxPutError",
     "BoxSignalBackend",
     "ServiceExitedError",
@@ -75,6 +79,9 @@ __all__ = [
 
 _ATTACH_RETRY = 0.1
 """Seconds between attempts to attach a service's index."""
+
+EntryT = TypeVar("EntryT", bound=Device)
+"""The type of the entries a `BoxDeviceMap` or a `BoxDeviceVector` holds."""
 
 _DATATYPES: dict[str, type] = {
     "int": int,
@@ -110,6 +117,114 @@ class AllServed(Device):
         detector: AllServed
     ```
     """
+
+
+def _readable_below(device: Device) -> list[SignalR[Any]]:
+    """Return every signal below `device` that can be read, at any depth."""
+    return [d for d in walk_devices(device).values() if isinstance(d, SignalR)]
+
+
+async def _configuration_readings(device: Device) -> dict[str, Reading[Any]]:
+    """Return the readings of every readable signal below `device`."""
+    return await merge_gathered_dicts([s.read() for s in _readable_below(device)])
+
+
+async def _configuration_keys(device: Device) -> dict[str, DataKey]:
+    """Return the data keys of every readable signal below `device`."""
+    return await merge_gathered_dicts([s.describe() for s in _readable_below(device)])
+
+
+def _expose_entry_type(cls: Any, box: type, plain: Any) -> None:
+    """Add `plain[T]` to the bases of `cls` when it subclasses `box[T]` directly.
+
+    `ophyd-async` finds a container's entry type only on a direct
+    `DeviceMap[T]` or `DeviceVector[T]` base, so it would refuse a subclass of
+    `BoxDeviceVector[T]` when the subclass's parent is built.
+    """
+    # shortcut: drop this once ophyd-async looks for the entry type on any base
+    # whose origin subclasses DeviceMap or DeviceVector
+    for base in cls.__dict__.get("__orig_bases__", ()):
+        if get_origin(base) is box:
+            cls.__orig_bases__ = (*cls.__orig_bases__, plain[get_args(base)[0]])
+            return
+
+
+class BoxDeviceMap(DeviceMap[EntryT]):
+    """A part of a service, read by name, which `BoxDeviceConnector` fills.
+
+    The connector fills it when it connects, keyed by each name the service
+    serves in that part; its entries are never attributes. `EntryT` is
+    `Device` for entries of any kind, or the one type every entry has.
+    Declared with `Format.CHILD`, it reports every readable signal below it
+    as configuration.
+
+    ```python
+    class MyStage(StandardReadable):
+        detector: A[BoxDeviceMap[Device], Format.CHILD]
+
+
+    stage.detector["gain"]
+    ```
+    """
+
+    # an __eq__ of its own sets __hash__ to None, so it is put back
+    __hash__ = DeviceMap.__hash__
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Let `ophyd-async` find the entry type of a subclass."""
+        super().__init_subclass__(**kwargs)
+        _expose_entry_type(cls, BoxDeviceMap, DeviceMap)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare by identity, as two maps with the same entries are still two."""
+        return self is other
+
+    async def read_configuration(self) -> dict[str, Reading[Any]]:
+        """Return the readings of every readable signal below the map."""
+        return await _configuration_readings(self)
+
+    async def describe_configuration(self) -> dict[str, DataKey]:
+        """Return the data keys of every readable signal below the map."""
+        return await _configuration_keys(self)
+
+
+class BoxDeviceVector(DeviceVector[EntryT]):
+    """A part of a service, read by number, which `BoxDeviceConnector` fills.
+
+    The connector fills it when it connects, keyed by the number of each part
+    the service serves under it; its entries are never attributes. A subclass
+    may declare members of the vector itself, which are read by attribute.
+    Declared with `Format.CHILD`, it reports every readable signal below it
+    as configuration, its own members included.
+
+    ```python
+    class Lasers(BoxDeviceVector[LaserBlock]):
+        off_after_run: SignalRW[bool]
+
+
+    stage.lasers[1].enable
+    ```
+    """
+
+    # an __eq__ of its own sets __hash__ to None, so it is put back
+    __hash__ = DeviceVector.__hash__
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Let `ophyd-async` find the entry type of a subclass such as `Lasers`."""
+        super().__init_subclass__(**kwargs)
+        _expose_entry_type(cls, BoxDeviceVector, DeviceVector)
+
+    def __eq__(self, other: object) -> bool:
+        """Compare by identity, as two vectors with the same entries are still two."""
+        return self is other
+
+    async def read_configuration(self) -> dict[str, Reading[Any]]:
+        """Return the readings of every readable signal below the vector."""
+        return await _configuration_readings(self)
+
+    async def describe_configuration(self) -> dict[str, DataKey]:
+        """Return the data keys of every readable signal below the vector."""
+        return await _configuration_keys(self)
 
 
 class BoxPutError(Exception):
