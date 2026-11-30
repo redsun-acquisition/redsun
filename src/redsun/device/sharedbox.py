@@ -4,6 +4,7 @@ import asyncio
 import enum
 import json
 import re
+import warnings
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, get_args, get_origin
 
 import numpy as np
@@ -113,12 +114,31 @@ class AllServed(Device):
     child of its part of the service, and its children the same way, even
     when the device above it connects with `declared_only=True`.
 
+    Deprecated, and removed in 0.19.0: declare a `BoxDeviceMap[Device]` and
+    read its entries by key.
+
     ```python
     class Flyer(Device):
         exposure: SignalRW[float]
         detector: AllServed
     ```
+
+    Warns
+    -----
+    DeprecationWarning
+        Whenever one is created.
     """
+
+    def __init__(
+        self, name: str = "", connector: DeviceConnector | None = None
+    ) -> None:
+        warnings.warn(
+            "AllServed is deprecated and will be removed in 0.19.0: declare a "
+            "BoxDeviceMap[Device] and read its entries by key",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__(name=name, connector=connector)
 
 
 def _readable_below(device: Device) -> list[SignalR[Any]]:
