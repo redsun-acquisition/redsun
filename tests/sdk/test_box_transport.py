@@ -19,6 +19,8 @@ import pytest
 import pytest_asyncio
 from fastcs.control_system import FastCS
 from fastcs.controllers import Controller
+from fastcs.transports import Transport
+from fastcs.transports.epics.pva.transport import EpicsPVATransport
 from mock_pkg.box_controller import (
     BoxController,
     Mode,
@@ -26,6 +28,7 @@ from mock_pkg.box_controller import (
     ReadingController,
     TableController,
 )
+from p4p.client.asyncio import Context
 from sharedbox import (
     RequestError,
     RequestSupersededError,
@@ -41,6 +44,7 @@ from redsun.services._layout import (
     walk,
 )
 from redsun.services._process import announce_when_reachable, log_failed_announcement
+from redsun.services._transports import LOOPBACK
 from redsun.services.sharedbox import BoxTransport
 from tests.sdk.helpers import messages
 
@@ -85,12 +89,12 @@ class Service:
 def serving(
     controller: Controller,
     prefix: str | None = None,
-    transport: BoxTransport | None = None,
+    transports: list[Transport] | None = None,
 ) -> tuple[Service, asyncio.Task[None]]:
     prefix = prefix or f"T{uuid4().hex[:8]}"
     controller.set_path([prefix])
     fastcs = FastCS(
-        controller, [transport or BoxTransport()], loop=asyncio.get_running_loop()
+        controller, transports or [BoxTransport()], loop=asyncio.get_running_loop()
     )
     task = asyncio.create_task(fastcs.serve(interactive=False))
     return Service(prefix), task
@@ -173,20 +177,31 @@ async def test_a_request_is_put_and_answered(
 
 
 async def test_a_request_leaves_the_setpoint_of_other_transports_alone(
-    served: tuple[BoxController, Service],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Put a request without calling the setpoint callbacks another transport registers."""
-    controller, service = served
-    await controller.exposure.update(1.0)
-    synced: list[float] = []
-
-    async def sync(value: float) -> None:
-        synced.append(value)
-
-    controller.exposure.add_sync_setpoint_callback(sync)
-    await answered(service.box_of().exposure.set(2.0))
-    assert controller.exposure.get() == 2.0
-    assert synced == []
+    """Put a request without changing the setpoint PV that FastCS's PVAccess transport serves beside the boxes."""
+    monkeypatch.setenv("EPICS_PVAS_INTF_ADDR_LIST", LOOPBACK)
+    monkeypatch.setenv("EPICS_PVAS_SERVER_PORT", "0")
+    controller = BoxController()
+    service, task = serving(
+        controller, transports=[BoxTransport(), EpicsPVATransport()]
+    )
+    setpoint = f"{service.prefix}:Exposure"
+    client = Context(
+        "pva", conf={"EPICS_PVA_ADDR_LIST": LOOPBACK, "EPICS_PVA_AUTO_ADDR_LIST": "NO"}
+    )
+    try:
+        await service.attach()
+        await asyncio.wait_for(client.get(setpoint), 5)
+        await controller.exposure.update(1.0)
+        await answered(service.box_of().exposure.set(2.0))
+        assert controller.exposure.get() == 2.0
+        assert await asyncio.wait_for(client.get(setpoint), 5) == 1.0
+    finally:
+        client.close()
+        service.close()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_the_first_update_of_a_writable_attribute_is_its_setpoint(
@@ -215,7 +230,7 @@ async def test_a_synced_setpoint_of_a_write_only_attribute_is_its_value_too(
 async def test_the_transport_is_reachable_once_the_boxes_hold_the_first_reads() -> None:
     """Return from `reachable` after the controller connected, with its first read as value and setpoint."""
     transport = BoxTransport()
-    service, task = serving(ReadingController(), transport=transport)
+    service, task = serving(ReadingController(), transports=[transport])
     try:
         await asyncio.wait_for(transport.reachable(), 5)
         await service.attach()
