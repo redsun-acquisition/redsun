@@ -23,6 +23,7 @@ from mock_pkg.box_controller import (
     BoxController,
     Mode,
     NamedController,
+    ReadingController,
     TableController,
 )
 from sharedbox import (
@@ -82,11 +83,15 @@ class Service:
 
 
 def serving(
-    controller: Controller, prefix: str | None = None
+    controller: Controller,
+    prefix: str | None = None,
+    transport: BoxTransport | None = None,
 ) -> tuple[Service, asyncio.Task[None]]:
     prefix = prefix or f"T{uuid4().hex[:8]}"
     controller.set_path([prefix])
-    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    fastcs = FastCS(
+        controller, [transport or BoxTransport()], loop=asyncio.get_running_loop()
+    )
     task = asyncio.create_task(fastcs.serve(interactive=False))
     return Service(prefix), task
 
@@ -165,6 +170,61 @@ async def test_a_request_is_put_and_answered(
     await answered(top.big.set(np.uint64(2**63 + 5)))
     assert controller.big.get() == 2**63 + 5
     assert int(top.big.value) == 2**63 + 5
+
+
+async def test_a_request_leaves_the_setpoint_of_other_transports_alone(
+    served: tuple[BoxController, Service],
+) -> None:
+    """Put a request without calling the setpoint callbacks another transport registers."""
+    controller, service = served
+    await controller.exposure.update(1.0)
+    synced: list[float] = []
+
+    async def sync(value: float) -> None:
+        synced.append(value)
+
+    controller.exposure.add_sync_setpoint_callback(sync)
+    await answered(service.box_of().exposure.set(2.0))
+    assert controller.exposure.get() == 2.0
+    assert synced == []
+
+
+async def test_the_first_update_of_a_writable_attribute_is_its_setpoint(
+    served: tuple[BoxController, Service],
+) -> None:
+    """Publish the first value a writable attribute reads as its setpoint, and leave it at later ones."""
+    controller, service = served
+    top = service.box_of()
+    await controller.limited.update(7)
+    await until(lambda: top.limited.setpoint == 7)
+    await controller.limited.update(8)
+    await until(lambda: top.limited.value == 8)
+    assert top.limited.setpoint == 7
+
+
+async def test_a_synced_setpoint_of_a_write_only_attribute_is_its_value_too(
+    served: tuple[BoxController, Service],
+) -> None:
+    """Publish a setpoint synced to a write-only attribute as its value and its setpoint."""
+    controller, service = served
+    await controller.slow.put(5, sync_setpoint=True)
+    reading = service.box_of().slow.read()
+    assert (reading["value"], reading["setpoint"]) == (5, 5)
+
+
+async def test_the_transport_is_reachable_once_the_boxes_hold_the_first_reads() -> None:
+    """Return from `reachable` after the controller connected, with its first read as value and setpoint."""
+    transport = BoxTransport()
+    service, task = serving(ReadingController(), transport=transport)
+    try:
+        await asyncio.wait_for(transport.reachable(), 5)
+        await service.attach()
+        reading = service.box_of().exposure.read()
+        assert (reading["value"], reading["setpoint"]) == (3.5, 3.5)
+    finally:
+        service.close()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_a_refused_put_is_answered_with_its_error(
