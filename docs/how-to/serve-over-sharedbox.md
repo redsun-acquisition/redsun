@@ -157,8 +157,9 @@ A [`BoxDeviceMap`][redsun.device.sharedbox.BoxDeviceMap] takes attributes,
 commands and sub-controllers alike, and a
 [`BoxDeviceVector`][redsun.device.sharedbox.BoxDeviceVector] takes the
 numbered sub-controllers of a `fastcs` `ControllerVector`, keyed by number.
-Both take their whole part even when the connector has `declared_only=True`,
-while their siblings keep only what they declare:
+Both take every entry of their part even when the connector has
+`declared_only=True`. That setting still applies inside each entry and to the
+vector's own attributes, so they keep only the members you declare:
 
 ```{.python}
 from typing import Annotated
