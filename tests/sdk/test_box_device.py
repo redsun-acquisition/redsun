@@ -25,16 +25,23 @@ from ophyd_async.core import (
     NotConnectedError,
     SignalR,
     SignalRW,
+    SignalW,
+    SoftSignalBackend,
+    StandardReadable,
     StrictEnum,
     TriggerableCommand,
     observe_value,
+    soft_signal_rw,
 )
+from ophyd_async.core import StandardReadableFormat as Format
 from sharedbox import BoxClosedError, RequestError, SegmentStatus
 
 from redsun.device import sharedbox as box_device
 from redsun.device.sharedbox import (
     AllServed,
     BoxDeviceConnector,
+    BoxDeviceMap,
+    BoxDeviceVector,
     BoxPutError,
     ServiceExitedError,
     stream_name,
@@ -157,6 +164,48 @@ class Board(Device):
 
 class MixedMap(Device):
     detector: DeviceMap[SignalRW[int]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class LaserBlock(Device):
+    enable: SignalRW[bool]
+
+
+class Lasers(BoxDeviceVector[LaserBlock]):
+    off_after_run: SignalRW[bool]
+
+
+class SoftLaser(Device):
+    """A laser with a soft `enable`, for tests without a service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.enable = soft_signal_rw(bool)
+        super().__init__(name=name)
+
+
+class SoftLasers(BoxDeviceVector[SoftLaser]):
+    """Lasers with a soft `off_after_run`, for tests without a service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.off_after_run = soft_signal_rw(bool)
+        super().__init__(name=name)
+
+
+class MapParent(StandardReadable):
+    """A parent registering a map as a child, with no service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.detector = BoxDeviceMap[Device]()
+        super().__init__(name=name)
+        self.add_readables([self.detector], Format.CHILD)
+
+
+class LaserHolder(Device):
+    lasers: Lasers
 
     def __init__(self, prefix: str, name: str = "") -> None:
         super().__init__(
@@ -864,3 +913,61 @@ async def test_a_map_and_an_all_served_child_connect_empty_in_mock_mode() -> Non
     await device.connect(mock=True)
     assert dict(device.lasers) == {}
     assert list(device.detector.children()) == []
+
+
+async def test_a_map_reports_every_readable_signal_below_it() -> None:
+    """Report the readable entries of a map and of a map inside it, and no write-only one."""
+    detector = BoxDeviceMap[Device]()
+    detector["gain"] = soft_signal_rw(int, 4)
+    detector["keys"] = SignalW(SoftSignalBackend(int))
+    region = BoxDeviceMap[Device]()
+    region["width"] = soft_signal_rw(int, 8)
+    detector["region"] = region
+    detector.set_name("p-detector")
+
+    assert sorted(await detector.read_configuration()) == [
+        "p-detector-gain",
+        "p-detector-region-width",
+    ]
+    assert sorted(await detector.describe_configuration()) == [
+        "p-detector-gain",
+        "p-detector-region-width",
+    ]
+
+
+async def test_a_map_declared_as_a_child_reports_configuration_and_no_reading() -> None:
+    """Give a parent the map's entries as configuration and none in read (the ophyd-async pin)."""
+    parent = MapParent(name="p")
+    parent.detector["gain"] = soft_signal_rw(int, 4)
+    parent.set_name("p")
+
+    assert list(await parent.read_configuration()) == ["p-detector-gain"]
+    assert await parent.read() == {}
+
+
+@pytest.mark.parametrize("container", [BoxDeviceMap, BoxDeviceVector])
+def test_two_containers_are_equal_only_when_they_are_one(container: Any) -> None:
+    """Compare two empty maps, or two empty vectors, as different, and keep both in a set."""
+    a, b = container[Device](), container[Device]()
+
+    assert a != b
+    assert len({a, b}) == 2
+
+
+async def test_a_vector_reports_its_entries_and_its_own_members() -> None:
+    """Report the signals of a vector's entries and of its own member as configuration."""
+    lasers = SoftLasers()
+    lasers[1] = SoftLaser()
+    lasers.set_name("p-lasers")
+
+    assert sorted(await lasers.read_configuration()) == [
+        "p-lasers-1-enable",
+        "p-lasers-off_after_run",
+    ]
+
+
+def test_a_subclass_of_a_vector_builds_on_its_parent() -> None:
+    """Build a parent declaring `Lasers(BoxDeviceVector[LaserBlock])`, through the shim."""
+    holder = LaserHolder("X", name="holder")
+
+    assert isinstance(holder.lasers, Lasers)

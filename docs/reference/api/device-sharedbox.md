@@ -9,6 +9,8 @@ icon: lucide/code
       members:
         - AllServed
         - BoxDeviceConnector
+        - BoxDeviceMap
+        - BoxDeviceVector
         - BoxSignalBackend
         - BoxCommandBackend
         - BoxPutError
