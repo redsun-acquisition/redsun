@@ -43,6 +43,7 @@ from sharedbox import (
 from redsun.aio import cancel_task
 from redsun.log import logger
 
+from .._structural import is_union
 from ..services._layout import (
     AttributeDescription,
     ControllerDescription,
@@ -292,6 +293,16 @@ def _filled(
     for key, child in description["children"].items():
         if key in declared:
             yield from _filled(declared[key], child, declared_only)
+
+
+def _entry_annotation(container: Device) -> Any:
+    """Return the type argument `container` was subscripted with, as written."""
+    if (subscripted := getattr(container, "__orig_class__", None)) is not None:
+        return next(iter(get_args(subscripted)), None)
+    for base in getattr(type(container), "__orig_bases__", ()):
+        if args := get_args(base):
+            return args[0]
+    return None
 
 
 def _held(container: Device) -> Any:
@@ -789,7 +800,14 @@ class BoxDeviceConnector(DeviceConnector):
         self._is_filled = False
 
     def create_children_from_annotations(self, device: Device) -> None:
-        """Create the signals, commands and children the device declares."""
+        """Create the signals, commands and children the device declares.
+
+        Raises
+        ------
+        TypeError
+            A declared `BoxDeviceMap` or `BoxDeviceVector` has a union entry
+            type.
+        """
         if hasattr(self, "_filler"):
             return
         self._filler: DeviceFiller[
@@ -807,6 +825,19 @@ class BoxDeviceConnector(DeviceConnector):
         ):
             list(create(filled=False))
         self._filler.check_created()
+        for name, child in device.children():
+            if isinstance(child, (BoxDeviceMap, BoxDeviceVector)) and is_union(
+                _entry_annotation(child)
+            ):
+                box = (
+                    "BoxDeviceMap"
+                    if isinstance(child, BoxDeviceMap)
+                    else "BoxDeviceVector"
+                )
+                raise TypeError(
+                    f"{type(device).__name__}.{name}: a {box} takes one entry "
+                    "type, or Device for any"
+                )
 
     async def connect_mock(self, device: Device, mock: DeviceMock[Device]) -> None:
         """Connect with mock backends, needing no service."""
