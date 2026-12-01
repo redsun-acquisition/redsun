@@ -30,6 +30,65 @@ def lookups(report: CheckReport) -> dict[str, str]:
     return {lookup.name: lookup.status for lookup in report.lookups}
 
 
+@pytest.mark.parametrize(
+    ("entry", "status"),
+    [
+        ({}, "undecided"),
+        ({"services": {"axis": "ioc"}}, "passed"),
+        ({"axis": "Y"}, "passed"),
+    ],
+    ids=["nothing", "service", "value"],
+)
+def test_a_device_linking_no_suggested_service_is_undecided(
+    mock_plugin: None, entry: dict[str, Any], status: str
+) -> None:
+    """Leave undecided a device that neither links a service nor gives the keyword its plugin suggests a service for."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**BUNDLE, "plugin_id": "served-stage", **entry}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert device.status == status
+    if status == "undecided":
+        assert device.reason == (
+            "links no service for 'axis'; its plugin suggests service 'stand-in'"
+        )
+
+
+@pytest.mark.parametrize(
+    ("entry", "status"),
+    [({}, "failed"), ({"service": "ioc"}, "passed")],
+    ids=["nothing", "service"],
+)
+def test_a_device_failing_for_want_of_its_suggested_service_names_it(
+    mock_plugin: None, entry: dict[str, Any], status: str
+) -> None:
+    """Name the suggested service in the reason of a device that fails without the keyword the service fills."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**BUNDLE, "plugin_id": "served", **entry}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert device.status == status
+    if status == "failed":
+        assert device.reason is not None
+        assert device.reason.endswith(
+            "links no service for 'prefix'; its plugin suggests service 'stand-in'"
+        )
+
+
 def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
     """Record what each entry and each name of two merged sources would give."""
     base: dict[str, Any] = {

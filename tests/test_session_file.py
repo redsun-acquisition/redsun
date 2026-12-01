@@ -99,6 +99,65 @@ def test_a_manifest_entry_refuses_what_it_does_not_take(
         jsonschema.validate(manifest, PluginManifest.model_json_schema())
 
 
+@pytest.mark.parametrize(
+    "devices",
+    [
+        {"board": {"class": "m:Board", "suggested_service": "ioc"}},
+        {"board": {"class": "m:Board", "suggested_services": {"prefix": "ioc"}}},
+    ],
+    ids=["one", "by-keyword"],
+)
+def test_a_device_may_suggest_a_service_its_manifest_lists(
+    devices: dict[str, Any],
+) -> None:
+    """Accept a device suggesting a service the manifest lists, in the model and the schema."""
+    manifest = {"devices": devices, "services": {"ioc": {"module": "m.ioc"}}}
+
+    PluginManifest.model_validate(manifest)
+    jsonschema.validate(manifest, PluginManifest.model_json_schema())
+
+
+@pytest.mark.parametrize(
+    ("device", "message"),
+    [
+        (
+            {"suggested_service": "ioc", "suggested_services": {"prefix": "ioc"}},
+            "give suggested_service or suggested_services, not both",
+        ),
+        (
+            {"suggested_service": "gone"},
+            "device 'board' suggests service 'gone', which services does not list",
+        ),
+    ],
+    ids=["both", "unlisted"],
+)
+def test_a_device_suggestion_the_manifest_cannot_follow_is_refused(
+    device: dict[str, Any], message: str
+) -> None:
+    """Refuse a device giving both suggestion keys, or suggesting a service its manifest does not list."""
+    manifest = {
+        "devices": {"board": {"class": "m:Board", **device}},
+        "services": {"ioc": {"module": "m.ioc"}},
+    }
+
+    with pytest.raises(pydantic.ValidationError, match=re.escape(message)):
+        PluginManifest.model_validate(manifest)
+
+
+def test_the_manifest_schema_refuses_both_suggestion_keys() -> None:
+    """Refuse a device giving both suggestion keys, in the schema."""
+    device = {
+        "class": "m:Board",
+        "suggested_service": "ioc",
+        "suggested_services": {"prefix": "ioc"},
+    }
+
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"devices": {"board": device}}, PluginManifest.model_json_schema()
+        )
+
+
 def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
     """Accept a class path and a mapping with a description and a view title, in the schema."""
     jsonschema.validate(

@@ -12,7 +12,7 @@ from redsun import __version__
 from redsun.errors import PluginError
 
 from ._config import DeviceEntry, PresenterEntry, ViewEntry
-from ._manifest import survey
+from ._manifest import ListedDevice, survey
 from ._reports import (
     FORMAT,
     Described,
@@ -26,7 +26,7 @@ from .session._factories import parameters_of
 from .session._plugins import installed, resolve
 
 if TYPE_CHECKING:
-    from ._manifest import PluginManifest
+    from ._manifest import ListedClass, PluginManifest
     from .session._factories import Parameters
 
 GROUPS: Final = get_args(DescribedGroup)
@@ -92,20 +92,26 @@ def report(
     )
 
 
-def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, str]]:
-    """Return the group, id and class path of each entry `describe_report` describes."""
+def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass]]:
+    """Return the group, id and entry of each entry `describe_report` describes."""
     return [
-        (group, entry_id, listed.class_path)
+        (group, entry_id, listed)
         for group in GROUPS
         for entry_id, listed in sorted(getattr(manifest, group).items())
     ]
 
 
 def described(
-    plugin_name: str, group: str, plugin_id: str, listed: str
+    plugin_name: str, group: str, plugin_id: str, listed: ListedClass
 ) -> tuple[Described, list[Problem]]:
     """Return the description of one entry, and the problems of its parameters."""
-    record: dict[str, Any] = {"group": group, "plugin_id": plugin_id, "class": listed}
+    record: dict[str, Any] = {
+        "group": group,
+        "plugin_id": plugin_id,
+        "class": listed.class_path,
+    }
+    if isinstance(listed, ListedDevice):
+        record["suggested_services"] = listed.suggestions()
     try:
         cls = resolve(plugin_name, plugin_id, group)
         if cls is None:
