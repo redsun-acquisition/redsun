@@ -49,12 +49,13 @@ class Problem(BaseModel, frozen=True, use_attribute_docstrings=True):
     `manifest` is a plugin manifest that was skipped, or a plugin or entry
     that was not found; `value` a value of a session file that is refused,
     or that breaks the type or the limits its class declares;
-    `session` a session that cannot be made or read at all; and `parameter` a
+    `session` a session that cannot be made or read at all, or an entry
+    missing a key without which the build stops; and `parameter` a
     constructor parameter that cannot be described.
     """
 
     where: str
-    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files."""
+    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`."""
 
     message: str
     """What is wrong, as `redsun` logs it."""

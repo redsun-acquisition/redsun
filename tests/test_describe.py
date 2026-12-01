@@ -100,7 +100,7 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
         (p.kind, p.where) for p in report.problems if p.where.startswith("described.")
     } == {("parameter", "described.scale"), ("parameter", "described.missing")}
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
-    assert failed == {"described", "mapped"}
+    assert failed == {"described", "mapped", "unreadable"}
 
 
 @pytest.mark.parametrize(

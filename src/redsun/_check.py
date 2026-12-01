@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 from itertools import chain
 from typing import TYPE_CHECKING, Literal
 
 import yaml
 from pydantic import PydanticUserError, ValidationError
+from pydantic_core import to_json
 
 from redsun import __version__
 from redsun.errors import ConfigurationError, PluginError
@@ -18,15 +20,17 @@ from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
 from ._reports import FORMAT, SKIPPED, CheckReport, Component, Lookup, Problem
+from ._structural import without_none
+from .injection._provides import shared_keys
 from .ports._wiring import class_ports
 from .session._base import HELD, Session, unaccepted, unanswered_message
 from .session._declarations import Layer
 from .session._factories import parameters_of
 from .session._layout import resolved_layout
-from .session._plugins import resolve
+from .session._plugins import load_providers, resolve
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
     from ._config import SessionFile, Source
     from ._reports import Group, Status
@@ -79,7 +83,7 @@ def checked(files: Sequence[Source]) -> CheckReport:
     # RuntimeError covers HookError and the missing packages of a catalog
     except (ImportError, RuntimeError, TypeError, ValueError) as e:
         return report([*problems, Problem(kind="session", where=where, message=str(e))])
-    found, decided = constructor_findings(session)
+    found, decided = constructor_findings(session, config)
     return report(
         [*problems, *found],
         components=list(components(session, config, decided)),
@@ -229,7 +233,7 @@ def components(
 
 
 def constructor_findings(
-    session: Session,
+    session: Session, config: SessionFile
 ) -> tuple[list[Problem], dict[str, tuple[Status, str]]]:
     """Check the constructor keys of each device, presenter and view against its class.
 
@@ -238,12 +242,17 @@ def constructor_findings(
     missing a key, or asking for one no file can give, is `failed`. A
     presenter or view missing a key the session cannot fill stops the build,
     so it is `failed` with a `session` problem; one missing a key the session
-    fills only if something provides its model type is `undecided`. A
+    fills only if something provides its model type, or one a provider of
+    the session shares, is `undecided`. Values are checked as the file can
+    write them, so `"5"` is no number although `pydantic` would convert it. A
     component the build's reading already refused, or whose class cannot be
     described, is left out.
     """
     problems: list[Problem] = []
     decided: dict[str, tuple[Status, str]] = {}
+    shared = shared_types(
+        [*type(session).providers, *load_providers(config.providers).values()]
+    )
     halves = {
         half: (stack.name, role)
         for stack in session._stacks.values()
@@ -268,7 +277,10 @@ def constructor_findings(
             decided[declaration.name] = ("failed", parameters.refusal)
             continue
         try:
-            model.model_validate(dict(declaration.cfg_kwargs))
+            # the build hands the file's values over unconverted
+            model.model_validate_json(
+                to_json(dict(declaration.cfg_kwargs)), strict=True
+            )
             continue
         except ValidationError as error:
             errors = error.errors()
@@ -290,7 +302,14 @@ def constructor_findings(
                     f"the session fills {key!r} only if something provides "
                     f"{providers[key]}, and the build stops otherwise"
                 )
-            elif key not in declaration.services:
+            elif key in declaration.services:
+                continue
+            elif not device and without_none(parameters.fields[key][0]) in shared:
+                undecided.append(
+                    f"the session fills {key!r} from a provider sharing "
+                    f"{parameters.fields[key][0]}, if it gives a value"
+                )
+            else:
                 missing.append(key)
         if missing and not device:
             hints = [(key, parameters.fields[key][0]) for key in missing]
@@ -307,6 +326,19 @@ def constructor_findings(
         elif undecided:
             decided[declaration.name] = ("undecided", "; ".join(undecided))
     return problems, decided
+
+
+def shared_types(providers: Iterable[type]) -> set[object]:
+    """Return the types *providers* share through their `provides` methods.
+
+    A provider whose shared types cannot be read is left out; the build
+    refuses it on its own.
+    """
+    found: set[object] = set()
+    for cls in providers:
+        with suppress(NameError, TypeError):
+            found.update(shared_keys(cls).values())
+    return found
 
 
 def entry_path(declaration: Declaration, halves: Mapping[str, tuple[str, str]]) -> str:

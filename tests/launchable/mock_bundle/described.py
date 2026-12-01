@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from annotated_types import Gt
 from ophyd_async.core import Device
 from pydantic import BaseModel, Field
 
-from redsun import DeviceMapping
+from redsun import DeviceMapping, provides
 
 if TYPE_CHECKING:
     from decimal import Decimal as Unavailable
@@ -93,3 +94,27 @@ class MappedDevice(Device):
     def __init__(self, prefix: str, devices: DeviceMapping, name: str = "") -> None:
         self.prefix = prefix
         super().__init__(name=name)
+
+
+class RootProvider:
+    """A provider sharing a plain type, which a constructor may then go without."""
+
+    @provides
+    def root(self) -> Path:
+        """Share the folder a presenter works in."""
+        return Path()
+
+
+class RootedPresenter:
+    """A presenter needing a folder, which a provider can share."""
+
+    def __init__(self, name: str, *, root: Path) -> None:
+        self.name = name
+        self.root = root
+
+
+class UnreadablePresenter:
+    """A presenter whose annotation names an attribute its class lacks."""
+
+    def __init__(self, name: str, *, offset: Calibration.nowhere) -> None:  # type: ignore[name-defined]
+        self.name = name

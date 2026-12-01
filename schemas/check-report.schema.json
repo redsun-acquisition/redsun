@@ -149,7 +149,7 @@
       "description": "Something a command found wrong.",
       "properties": {
         "kind": {
-          "description": "What the problem is about.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares;\n`session` a session that cannot be made or read at all; and `parameter` a\nconstructor parameter that cannot be described.",
+          "description": "What the problem is about.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares;\n`session` a session that cannot be made or read at all, or an entry\nmissing a key without which the build stops; and `parameter` a\nconstructor parameter that cannot be described.",
           "enum": [
             "manifest",
             "value",
@@ -160,7 +160,7 @@
           "type": "string"
         },
         "where": {
-          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files.",
+          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`.",
           "title": "Where",
           "type": "string"
         },

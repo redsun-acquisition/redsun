@@ -97,7 +97,8 @@ def resolved(target: Any, label: str) -> inspect.Signature:
     Raises
     ------
     TypeError
-        If an annotation names something that does not exist at runtime.
+        If an annotation names something that does not exist at runtime, or
+        fails when it is evaluated.
     """
     try:
         if dataclasses.is_dataclass(target) and isinstance(target, type):
@@ -116,6 +117,8 @@ def resolved(target: Any, label: str) -> inspect.Signature:
             "be imported outside 'if TYPE_CHECKING', because the graph "
             "evaluates the annotation."
         ) from error
+    except (AttributeError, SyntaxError) as error:
+        raise TypeError(f"cannot read {label}: an annotation fails: {error}") from error
 
 
 def field_type(cls: type, param: inspect.Parameter) -> Any:
@@ -549,6 +552,14 @@ def parameters_of(
             refusals.append(
                 f"cannot read the constructor of {cls.__qualname__}: {error.name!r} "
                 "is not available at runtime"
+            )
+            continue
+        # evaluating the annotation runs the module's own expression
+        except (AttributeError, SyntaxError, TypeError) as error:
+            problems[pname] = f"its annotation cannot be evaluated: {error}"
+            refusals.append(
+                f"cannot read the constructor of {cls.__qualname__}: the annotation "
+                f"of {pname!r} cannot be evaluated: {error}"
             )
             continue
         if device and pname == "path_provider":

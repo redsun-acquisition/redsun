@@ -178,10 +178,13 @@ type and the limits the constructor declares for it, as
 that breaks them is a `value` problem at its key path, such as
 `presenters.motor.step`, or `stacks.motor.presenter.step` for a key a stack
 gives one of its halves. The component stays `passed`, because the build
-itself hands the value on unchecked.
+itself hands the value on unchecked. Since the constructor gets the value
+just as the file writes it, the check reads it that way too: `"5"` is not a
+number and `"yes"` is not `true`, although a file may write a path, a choice
+or a tuple as the string or list it has to be.
 
 A presenter or view that leaves out a key the session can't fill, such as a
-`str`, stops the build, so no part of the session runs. Besides marking the
+`str` no provider of the session shares, stops the build, so no part of the session runs. Besides marking the
 entry `failed`, the check reports a `session` problem at its path, such as
 `presenters.motor`, with the sentence the build would stop with. It reports
 every such entry, where the build stops at the first. A device that
@@ -352,8 +355,10 @@ The report of `redsun check --json` adds `components`, `lookups` and
 Its `problems` can have two more kinds than a plugin listing's: `value`, a
 value of the file that is refused, with its key path as `where`, and
 `session`, a session that can't be made or read at all, such as one naming a
-frontend that isn't installed. After a `session` problem, `components` and
-`lookups` are empty, because the check stopped where the build would.
+frontend that isn't installed, or an entry missing a key the build can't go
+without. A `session` problem whose `where` names the files means the session
+couldn't be read, so `components` and `lookups` are empty; one whose `where`
+is an entry's path, such as `presenters.motor`, comes with the full report.
 
 Each report has a JSON Schema, a file that says exactly which keys the report
 can hold. They are published as

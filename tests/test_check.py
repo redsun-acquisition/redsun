@@ -372,3 +372,56 @@ def test_a_value_problem_points_at_the_key_written(mock_plugin: None) -> None:
         ("value", "stacks.st.presenter.step"),
     ]
     assert records(report)["d"] == "passed"
+
+
+def test_a_value_the_file_cannot_write_as_its_type_is_refused(
+    mock_plugin: None,
+) -> None:
+    """Refuse a string for a number or a flag, which the constructor would receive unchanged."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "presenters": {
+                    "d": {**BUNDLE, "plugin_id": "limited", "step": "5"},
+                    "q": {**BUNDLE, "plugin_id": "labelled", "label": "x", "note": 3},
+                },
+            }
+        ]
+    )
+
+    assert sorted((p.kind, p.where) for p in report.problems) == [
+        ("value", "presenters.d.step"),
+        ("value", "presenters.q.note"),
+    ]
+
+
+def test_a_key_a_provider_shares_is_undecided(mock_plugin: None) -> None:
+    """Leave undecided a presenter missing a key a declared provider shares, and fail it without one."""
+    rooted = {"presenters": {"r": {**BUNDLE, "plugin_id": "rooted"}}}
+    shared = check_report(
+        [
+            {
+                "session": "s",
+                **rooted,
+                "providers": {"root": {**BUNDLE, "plugin_id": "root"}},
+            }
+        ]
+    )
+    alone = check_report([{"session": "s", **rooted}])
+
+    assert records(shared)["r"] == "undecided"
+    assert shared.problems == []
+    assert records(alone)["r"] == "failed"
+    assert [p.kind for p in alone.problems] == ["session"]
+
+
+def test_an_annotation_that_cannot_be_read_fails_the_component(
+    mock_plugin: None,
+) -> None:
+    """Fail a presenter whose annotation raises when evaluated, without stopping the check."""
+    report = check_report(
+        [{"session": "s", "presenters": {"u": {**BUNDLE, "plugin_id": "unreadable"}}}]
+    )
+
+    assert records(report)["u"] == "failed"

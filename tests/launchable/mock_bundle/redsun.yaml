@@ -10,6 +10,8 @@ presenters:
   described: mock_bundle.described:DescribedPresenter
   limited: mock_bundle.described:LimitedPresenter
   labelled: mock_bundle.described:LabelledPresenter
+  rooted: mock_bundle.described:RootedPresenter
+  unreadable: mock_bundle.described:UnreadablePresenter
 
 views:
   mock-motor-view: mock_bundle.views:MockMotorView
@@ -20,6 +22,7 @@ stacks:
 
 providers:
   mock-services: mock_bundle.services:MockServices
+  root: mock_bundle.described:RootProvider
 
 services:
   stand-in:
