@@ -11,7 +11,14 @@ from importlib.resources import as_file, files
 from typing import TYPE_CHECKING, Annotated, Final
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ValidationError, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    ValidationError,
+    WithJsonSchema,
+    field_validator,
+)
 
 from redsun.services import STARTUP_TIMEOUT, STOP_TIMEOUT
 
@@ -28,6 +35,8 @@ logger = logging.getLogger("redsun")
 ENTRY_POINT_GROUP: Final = "redsun.plugins"
 CLASS_PATH: Final = r"[A-Za-z_][\w.]*:[A-Za-z_]\w*"
 """A class written as `module:ClassName`, as a regular expression."""
+MANIFEST_VERSIONS: Final = (1.0,)
+"""The manifest format versions this redsun reads."""
 OWN_PLUGIN: Final = "redsun"
 """The plugin holding what `redsun` itself ships, short hook names included."""
 
@@ -118,8 +127,10 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     name: str | None = None
     """The entry point's name; the manifest is left out if it differs."""
 
-    schema_version: float | None = None
-    """Version of this manifest format."""
+    schema_version: float = Field(
+        default=1.0, strict=True, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
+    )
+    """The manifest format the file is written for, one of `MANIFEST_VERSIONS`."""
 
     devices: dict[str, ClassPath] = {}
     """Device classes by id."""
@@ -141,6 +152,18 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
 
     hooks: dict[str, ClassPath] = {}
     """Hook provider classes by the short name a session file gives them."""
+
+    @field_validator("schema_version")
+    @classmethod
+    def supported_schema_version(cls, value: float) -> float:
+        """Refuse a manifest format this redsun does not read."""
+        if value not in MANIFEST_VERSIONS:
+            known = ", ".join(str(version) for version in MANIFEST_VERSIONS)
+            raise ValueError(
+                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"upgrade redsun or write the manifest for {MANIFEST_VERSIONS[-1]}"
+            )
+        return value
 
 
 def discover() -> dict[str, PluginManifest]:

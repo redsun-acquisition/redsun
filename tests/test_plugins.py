@@ -26,6 +26,7 @@ from redsun import (
     Session,
     SessionConfig,
 )
+from redsun._manifest import survey
 from redsun.aio import run_coro
 from redsun.qt import QtSession
 
@@ -275,6 +276,24 @@ def test_a_plugin_whose_manifest_is_invalid_is_left_out(
     assert dict(app.presenters) == {}
     assert 'Plugin "bad-bundle" manifest' in caplog.text
     assert "widgets: Extra inputs are not permitted" in caplog.text
+
+
+def test_a_manifest_for_another_format_is_left_out(tmp_path: Path) -> None:
+    """Skip a manifest whose `schema_version` this redsun does not read, naming both versions."""
+    (tmp_path / "redsun.yaml").write_text("schema_version: 2.0\n")
+    entry = mock.Mock(spec=EntryPoint)
+    entry.name = "bad-bundle"
+    entry.value = "redsun.yaml"
+    entry.dist = None
+
+    with (
+        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
+        mock.patch("redsun._manifest.files", return_value=tmp_path),
+    ):
+        [found] = survey()
+
+    assert found.manifest is None
+    assert "schema_version 2.0 is not one this redsun reads (1.0)" in found.problem
 
 
 def test_a_plugin_manifest_with_hooks_is_left_out(
