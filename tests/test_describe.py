@@ -184,3 +184,14 @@ def test_a_class_that_cannot_be_imported_fails(
     assert gone.status == "failed"
     assert gone.json_schema is None
     assert gone.reason is not None and "Gone" in gone.reason
+
+
+def test_a_device_record_gives_the_services_its_manifest_suggests(
+    mock_plugin: None,
+) -> None:
+    """Give each device the services its manifest suggests by keyword, empty when none, and nothing on other groups."""
+    by_id = {c.plugin_id: c for c in describe_report("mock-bundle").components}
+
+    assert by_id["served"].suggested_services == {"prefix": "stand-in"}
+    assert by_id["prefixed"].suggested_services == {}
+    assert by_id["described"].suggested_services is None

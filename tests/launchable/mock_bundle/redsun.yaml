@@ -3,6 +3,13 @@ devices:
     class: mock_bundle.devices:MockStage
     description: A stage that moves nothing.
   prefixed: mock_bundle.described:PrefixedDevice
+  served:
+    class: mock_bundle.described:PrefixedDevice
+    suggested_service: stand-in
+  served-stage:
+    class: mock_bundle.devices:MockStage
+    suggested_services:
+      axis: stand-in
   calibrated: mock_bundle.described:CalibratedDevice
   mapped: mock_bundle.described:MappedDevice
 

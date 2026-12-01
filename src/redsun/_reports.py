@@ -211,6 +211,16 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     session: list[SessionParameter] = []
     """The constructor parameters the session fills by their type."""
 
+    suggested_services: dict[str, str] | None = None
+    """For a device, the services its plugin ships for it, empty when it suggests none.
+
+    Each is given by the constructor keyword whose value its prefix fills, and
+    is the id of a service under the same plugin's `services`, not a session
+    key. A manifest's `suggested_service` is given under `prefix`, which a
+    session file links as `service` or as `services: {prefix: ...}`. Absent
+    on a presenter and a view.
+    """
+
     reason: str | None = None
     """Why it failed."""
 

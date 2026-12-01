@@ -158,7 +158,7 @@ hook provider a status, and each name the file looks up in `layout`,
 | --- | --- |
 | `passed` | it would be built, or found |
 | `failed` | it would not, for one of these reasons: its plugin or class can't be found, its declaration is refused, its entry gives a key its class doesn't take or leaves out one the session can't fill, it names a service the session doesn't declare, a service or provider entry's plugin can't be found, a hook provider can't be built, a wiring path is malformed or names a component the session doesn't declare or won't build, a pair names such a component, or a `layout` name has no view to answer to |
-| `undecided` | reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a [`SignalGroup`][psygnal.SignalGroup] made when the component is built, or a key the entry leaves out whose type a provider of the session may share, where the build stops if none does |
+| `undecided` | reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a [`SignalGroup`][psygnal.SignalGroup] made when the component is built, a key the entry leaves out whose type a provider of the session may share, where the build stops if none does, or a device that links no service for a keyword its plugin suggests a service for and gives no value for it |
 
 ```text
 problems:
@@ -316,6 +316,14 @@ it:
   ]
 }
 ```
+
+A device record also holds `suggested_services`: the services its plugin
+ships for it, by the constructor keyword each one's prefix fills, and `{}`
+when its manifest suggests none. Each value is the id of a service under the
+same plugin's `services`, not a session key. The manifest's
+`suggested_service` comes out under `prefix`, which a session file links
+with `service`, or with `services: {prefix: ...}`, which means the same.
+Presenters and views have no `suggested_services`.
 
 A parameter's `title`, `description` and `unit` in the schema come from its
 annotation, as [Write a component](../how-to/write-a-component.md) shows.
