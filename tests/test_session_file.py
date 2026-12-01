@@ -75,3 +75,11 @@ def test_the_manifest_schema_refuses_what_is_not_a_class_path() -> None:
     jsonschema.validate({"devices": {"motor": "mylab.devices:MyMotor"}}, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"devices": {"motor": "mylab.devices.MyMotor"}}, schema)
+
+
+def test_the_manifest_schema_lists_the_formats_read() -> None:
+    """Accept a manifest for a format this redsun reads, and refuse another, in the schema."""
+    schema = PluginManifest.model_json_schema()
+    jsonschema.validate({"schema_version": 1.0}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"schema_version": 2.0}, schema)
