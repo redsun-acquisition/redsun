@@ -296,6 +296,28 @@ def test_a_manifest_for_another_format_is_left_out(tmp_path: Path) -> None:
     assert "schema_version 2.0 is not one this redsun reads (1.0)" in found.problem
 
 
+@pytest.mark.parametrize(
+    ("entry", "title"),
+    [({}, "Motor from the manifest"), ({"title": "From the file"}, "From the file")],
+    ids=["manifest", "file"],
+)
+def test_a_plugin_view_takes_the_manifest_title_unless_the_file_gives_one(
+    mock_plugin: None, entry: dict[str, str], title: str
+) -> None:
+    """Title a plugin's view as its manifest entry does, and as the session file does when it gives a title."""
+    app = ConfiguredApp(
+        {
+            "session": "titled",
+            "views": {
+                "v": {"plugin_name": "mock-bundle", "plugin_id": "titled-view", **entry}
+            },
+        }
+    )
+    app._read()
+
+    assert [d.title for d in app._view_declarations()] == [title]
+
+
 def test_a_plugin_manifest_with_hooks_is_left_out(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, build: BuildSession
 ) -> None:

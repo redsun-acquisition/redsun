@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 import jsonschema
+import pydantic
 import pytest
 
 from redsun import ConfigurationError
@@ -75,6 +76,44 @@ def test_the_manifest_schema_refuses_what_is_not_a_class_path() -> None:
     jsonschema.validate({"devices": {"motor": "mylab.devices:MyMotor"}}, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"devices": {"motor": "mylab.devices.MyMotor"}}, schema)
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        {"devices": {"motor": {"class": "mylab.devices:MyMotor", "title": "Motor"}}},
+        {"stacks": {"motor": {"class": "mylab.stacks:MyStack", "title": "Motor"}}},
+        {"views": {"motor": {"class": "mylab.views:MyView", "colour": "red"}}},
+        {"views": {"motor": {"class": "mylab.views:MyView", "title": ""}}},
+        {"views": {"motor": {"description": "No class."}}},
+    ],
+    ids=["device-title", "stack-title", "unknown-key", "empty-title", "no-class"],
+)
+def test_a_manifest_entry_refuses_what_it_does_not_take(
+    manifest: dict[str, Any],
+) -> None:
+    """Refuse a manifest entry with a key its group does not take, an empty title or no class, in the model and the schema."""
+    with pytest.raises(pydantic.ValidationError):
+        PluginManifest.model_validate(manifest)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(manifest, PluginManifest.model_json_schema())
+
+
+def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
+    """Accept a class path and a mapping with a description and a view title, in the schema."""
+    jsonschema.validate(
+        {
+            "devices": {"motor": "mylab.devices:MyMotor"},
+            "views": {
+                "panel": {
+                    "class": "mylab.views:MyView",
+                    "title": "Panel",
+                    "description": "Buttons to step a stage.",
+                }
+            },
+        },
+        PluginManifest.model_json_schema(),
+    )
 
 
 def test_the_manifest_schema_lists_the_formats_read() -> None:
