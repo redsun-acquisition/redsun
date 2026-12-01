@@ -3596,6 +3596,8 @@
       
         
       
+        
+      
     
     
     
@@ -4758,6 +4760,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  44. A component's parameters are described by a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -5184,6 +5213,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         The installed plugins
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#describing-a-plugins-components" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Describing a plugin's components
       </span>
     </span>
   </a>
@@ -6326,6 +6366,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#describing-a-plugins-components" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Describing a plugin's components
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#checking-a-session-file" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -6498,6 +6549,14 @@ scripts are not on the path.</p>
 <tr>
 <td><code>plugins --json</code></td>
 <td>prints the same list as a <a href="#reports">report</a></td>
+</tr>
+<tr>
+<td><code>describe PLUGIN [ID]</code></td>
+<td>describes the keys each device, presenter and view of a plugin takes</td>
+</tr>
+<tr>
+<td><code>describe PLUGIN [ID] --json</code></td>
+<td>prints the same description as a <a href="#reports">report</a></td>
 </tr>
 <tr>
 <td><code>check FILE...</code></td>
@@ -6677,13 +6736,53 @@ the whole plugin out, and the command still exits with 0. It lists that
 plugin last, under <code>Skipped:</code>, with the reason. In a script, read
 <code>problems</code> in the <a href="#reports">report</a> rather than the exit code.</p>
 </div>
+<h2 id="describing-a-plugins-components">Describing a plugin's components<a class="headerlink" href="#describing-a-plugins-components" title="Permanent link">&para;</a></h2>
+<p><code>redsun describe</code> tells you which keys you can write in a session-file entry
+for each device, presenter and view of a plugin, and what the session fills
+by itself. It imports the plugin's classes and reads their constructors, so
+run it in the environment the session runs in. Give it an id as well to
+describe one entry only:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>redsun<span class="w"> </span>describe<span class="w"> </span>mylab
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>redsun<span class="w"> </span>describe<span class="w"> </span>mylab<span class="w"> </span>controller<span class="w"> </span>--json
+</span></code></pre></div>
+<p>It prints one block for each component, a line for each key, and then the
+parameters the session fills:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mylab
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  presenters/controller (mylab.controllers:MyController)
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    workers: integer or null = null
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    step: number = 1.0
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    mode: one of fast, fine = "fine"
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    the session fills: devices (redsun.DeviceMapping)
+</span></code></pre></div>
+<p>A key has the type the constructor annotates it with, and its default, or
+says whether you must give it. Some keys come from the session file itself
+rather than the constructor: <code>workers</code> for a presenter or a view,
+<code>placement</code> and <code>title</code> for a view, and <code>service</code>, <code>services</code> and
+<code>autoconnect</code> for a device. A device's required keyword can also come from a
+service, so its line ends in "or from a service".</p>
+<p>The session fills a presenter's or view's parameter whose type a file can't
+write, such as the devices or the session's settings, by looking it up by
+that type. A parameter whose type is one of its own, a <code>pydantic</code> model, a
+dataclass, a <code>TypedDict</code> or a <code>NewType</code>, is listed both as a key and among
+what the session fills: a provider of the session may share a value of that
+type, and when none does, the file has to give it. A parameter written
+<code>X | None</code> without a default gets <code>None</code> when nothing provides <code>X</code>, so you
+don't have to give it.</p>
+<p>A device is built differently. The session passes it the keys of its entry
+as they are and fills only its <code>path_provider</code>, by that name, so every other
+parameter of a device is a key you give, a model type included.</p>
+<p>A component that the session couldn't build fails, with the reason in place
+of its keys. That happens when its class can't be imported, when an
+annotation names something that exists only for a type checker, when a
+parameter can only be given by position, or when a device asks for a value
+no file can write, such as the devices.</p>
 <h2 id="checking-a-session-file">Checking a session file<a class="headerlink" href="#checking-a-session-file" title="Permanent link">&para;</a></h2>
 <p><code>redsun check</code> tells you whether a session file would build, without building
 it. It reads the files with the code a build reads them with, merged in the
 order you give them, but it starts no service, connects no device, opens no
 window and writes no log file:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>redsun<span class="w"> </span>check<span class="w"> </span>session.yaml
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>redsun<span class="w"> </span>check<span class="w"> </span>session.yaml<span class="w"> </span>this-computer.yaml<span class="w"> </span>--json
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>redsun<span class="w"> </span>check<span class="w"> </span>session.yaml
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>redsun<span class="w"> </span>check<span class="w"> </span>session.yaml<span class="w"> </span>this-computer.yaml<span class="w"> </span>--json
 </span></code></pre></div>
 <p>The check resolves each plugin and imports each class, so it needs the same
 packages installed as the session would: checking a file whose <code>frontend</code> is
@@ -6704,26 +6803,43 @@ hook provider a status, and each name the file looks up in <code>layout</code>,
 </tr>
 <tr>
 <td><code>failed</code></td>
-<td>it would not, for one of these reasons: its plugin or class can't be found, its declaration is refused, its entry gives a key its class doesn't take, it names a service the session doesn't declare, a service or provider entry's plugin can't be found, a hook provider can't be built, a wiring path is malformed or names a component the session doesn't declare or won't build, a pair names such a component, or a <code>layout</code> name has no view to answer to</td>
+<td>it would not, for one of these reasons: its plugin or class can't be found, its declaration is refused, its entry gives a key its class doesn't take or leaves out one the session can't fill, it names a service the session doesn't declare, a service or provider entry's plugin can't be found, a hook provider can't be built, a wiring path is malformed or names a component the session doesn't declare or won't build, a pair names such a component, or a <code>layout</code> name has no view to answer to</td>
 </tr>
 <tr>
 <td><code>undecided</code></td>
-<td>reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a <a class="autorefs autorefs-external" href="https://psygnal.readthedocs.io/en/latest/reference/psygnal/#psygnal.SignalGroup"><code>SignalGroup</code></a> made when the component is built</td>
+<td>reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a <a class="autorefs autorefs-external" href="https://psygnal.readthedocs.io/en/latest/reference/psygnal/#psygnal.SignalGroup"><code>SignalGroup</code></a> made when the component is built, or a key the entry leaves out whose type a provider of the session may share, where the build stops if none does</td>
 </tr>
 </tbody>
 </table>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>problems:
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>  presenters.p.workers: Input should be greater than or equal to 1
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>components:
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>  passed     devices    stage   (mylab:motor, mylab.devices:MyMotor)
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>  failed     views      viewer   (mylab:viewer) - plugin 'mylab' is not installed, or its manifest is invalid
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>lookups:
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>  undecided  wiring     camera.sig_frame -&gt; viewer.show - 'camera' declares no signal 'sig_frame'; its signals: sig_done
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>not checked:
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>  the values given to constructors, what setup does, ...
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>problems:
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>  presenters.p.workers: Input should be greater than or equal to 1
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>components:
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>  passed     devices    stage   (mylab:motor, mylab.devices:MyMotor)
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>  failed     views      viewer   (mylab:viewer) - plugin 'mylab' is not installed, or its manifest is invalid
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>lookups:
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>  undecided  wiring     camera.sig_frame -&gt; viewer.show - 'camera' declares no signal 'sig_frame'; its signals: sig_done
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>not checked:
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>  what a constructor checks itself, what setup does, ...
 </span></code></pre></div>
+<p>The check also compares each value an entry gives its constructor with the
+type and the limits the constructor declares for it, as
+<a href="#describing-a-plugins-components"><code>redsun describe</code></a> shows them. A value
+that breaks them is a <code>value</code> problem at its key path, such as
+<code>presenters.motor.step</code>, or <code>stacks.motor.presenter.step</code> for a key a stack
+gives one of its halves. The component stays <code>passed</code>, because the build
+itself hands the value on unchecked. Since the constructor gets the value
+just as the file writes it, the check reads it that way too: <code>"5"</code> is not a
+number and <code>"yes"</code> is not <code>true</code>, although a file may write a path, a choice
+or a tuple as the string or list it has to be.</p>
+<p>A presenter or view that leaves out a key the session can't fill, such as a
+<code>str</code> no provider of the session shares, stops the build, so no part of the session runs. Besides marking the
+entry <code>failed</code>, the check reports a <code>session</code> problem at its path, such as
+<code>presenters.motor</code>, with the sentence the build would stop with. It reports
+every such entry, where the build stops at the first. A device that
+leaves out a key only fails, since the build skips that device and carries
+on.</p>
 <p>Some things only a build can find, and the check lists them under
-<code>not checked</code>: the values given to constructors, what <code>setup</code> does, members of
+<code>not checked</code>: what a constructor checks itself, what <code>setup</code> does, members of
 a <code>SignalGroup</code>, placements a view gives through a property, and services and
 device connections, which never start. A file that passes the check can still
 fail to build for one of those reasons.</p>
@@ -6743,8 +6859,8 @@ as <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol 
 changes what an earlier one says, and the
 <a href="../../explanation/glossary/#frontend">frontend</a> the files name decides what
 opens:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>redsun<span class="w"> </span>run<span class="w"> </span>session.yaml
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>redsun<span class="w"> </span>run<span class="w"> </span>session.yaml<span class="w"> </span>this-computer.yaml<span class="w"> </span>--mock
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>redsun<span class="w"> </span>run<span class="w"> </span>session.yaml
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>redsun<span class="w"> </span>run<span class="w"> </span>session.yaml<span class="w"> </span>this-computer.yaml<span class="w"> </span>--mock
 </span></code></pre></div>
 <p>The options set what a script would pass to <code>from_config</code> or write as a key
 of the file:</p>
@@ -6817,22 +6933,22 @@ Adding a key leaves the number as it is, so write your program to skip the
 keys it doesn't know.</p>
 <p>The report of <code>redsun plugins --json</code> adds <code>plugins</code>, one object for each
 plugin whose manifest was read without a problem:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"redsun"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span><span class="nt">"plugins"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">      </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">      </span><span class="nt">"distribution"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab-devices"</span><span class="p">,</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">      </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.2.0"</span><span class="p">,</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">      </span><span class="nt">"entries"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">        </span><span class="p">{</span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"motor"</span><span class="p">,</span><span class="w"> </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.devices:MyMotor"</span><span class="p">},</span>
-</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">        </span><span class="p">{</span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"services"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stage-ioc"</span><span class="p">,</span><span class="w"> </span><span class="nt">"module"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.iocs.stage"</span><span class="p">}</span>
-</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">      </span><span class="p">]</span>
-</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">{</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span><span class="nt">"redsun"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span><span class="nt">"plugins"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">      </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">      </span><span class="nt">"distribution"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab-devices"</span><span class="p">,</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">      </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.2.0"</span><span class="p">,</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">      </span><span class="nt">"entries"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="w">        </span><span class="p">{</span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"motor"</span><span class="p">,</span><span class="w"> </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.devices:MyMotor"</span><span class="p">},</span>
+</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="w">        </span><span class="p">{</span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"services"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stage-ioc"</span><span class="p">,</span><span class="w"> </span><span class="nt">"module"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.iocs.stage"</span><span class="p">}</span>
+</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="w">      </span><span class="p">]</span>
+</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="p">}</span>
 </span></code></pre></div>
 <p><code>distribution</code> is the package that installs the plugin, and <code>version</code> is that
 package's version. Each entry names its class as <code>class</code>, written
@@ -6840,33 +6956,80 @@ package's version. Each entry names its class as <code>class</code>, written
 instead, the module the service is run from.</p>
 <p>A plugin that was left out isn't in <code>plugins</code>. It's one of the <code>problems</code>,
 with <code>manifest</code> as its <code>kind</code> and the plugin's name as <code>where</code>.</p>
+<p>The report of <code>redsun describe --json</code> adds <code>plugin_name</code> and <code>components</code>.
+Each component holds the <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> Schema of the keys its entry takes, as
+<code>schema</code>, so a program can draw a form from it and check an entry against
+it:</p>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">"redsun"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">      </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"presenters"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"controller"</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">      </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.controllers:MyController"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"passed"</span><span class="p">,</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">      </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="w">        </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"MyControllerEntry"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span><span class="w"> </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a><span class="w">        </span><span class="nt">"dependentRequired"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"plugin_name"</span><span class="p">],</span><span class="w"> </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"plugin_id"</span><span class="p">]},</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a><span class="w">        </span><span class="nt">"patternProperties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"^plugin_(?!(name|id)$)"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">},</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">        </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">          </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"const"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">},</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"const"</span><span class="p">:</span><span class="w"> </span><span class="s2">"controller"</span><span class="p">},</span>
+</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a><span class="w">          </span><span class="nt">"workers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"integer"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minimum"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"null"</span><span class="p">}],</span>
+</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a><span class="w">                      </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Workers"</span><span class="p">,</span>
+</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a><span class="w">                      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"How many worker processes the component's `ProcessExecutor` gets."</span><span class="p">},</span>
+</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="w">          </span><span class="nt">"step"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"number"</span><span class="p">,</span><span class="w"> </span><span class="nt">"exclusiveMinimum"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span>
+</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">                   </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Step"</span><span class="p">,</span><span class="w"> </span><span class="nt">"unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"um"</span><span class="p">}</span>
+</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a><span class="w">        </span><span class="p">},</span>
+</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a><span class="w">        </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"plugin_name"</span><span class="p">,</span><span class="w"> </span><span class="s2">"plugin_id"</span><span class="p">]</span>
+</span><span id="__span-8-23"><a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a><span class="w">      </span><span class="p">},</span>
+</span><span id="__span-8-24"><a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a><span class="w">      </span><span class="nt">"session"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"redsun.DeviceMapping"</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"file"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">}]</span>
+</span><span id="__span-8-25"><a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-8-26"><a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-8-27"><a id="__codelineno-8-27" name="__codelineno-8-27" href="#__codelineno-8-27"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>A parameter's <code>title</code>, <code>description</code> and <code>unit</code> in the schema come from its
+annotation, as <a href="../../how-to/write-a-component/">Write a component</a> shows.
+Each <code>session</code> record writes its <code>type</code> as you would in Python, each name
+under the package that exports it, such as <code>redsun.DevicesOf[mylab.Motor]</code>,
+and has <code>file: true</code> when the file may give the value instead. A failed
+component has a <code>reason</code>, and no <code>schema</code> when its class couldn't be
+imported. Its <code>problems</code> can have one more kind than a plugin listing's:
+<code>parameter</code>, with <code>plugin_id.parameter</code> as <code>where</code>. It names a constructor
+parameter that can't be described, such as one whose type <code>pydantic</code> can't
+write a schema for, or a presenter's or view's parameter without an
+annotation, which the file then has to give. An unknown plugin or id is a
+<code>manifest</code> problem.</p>
 <p>The report of <code>redsun check --json</code> adds <code>components</code>, <code>lookups</code> and
 <code>skipped</code>:</p>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="nt">"redsun"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"value"</span><span class="p">,</span><span class="w"> </span><span class="nt">"where"</span><span class="p">:</span><span class="w"> </span><span class="s2">"presenters.p.workers"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input should be greater than or equal to 1"</span><span class="p">}</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">  </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stage"</span><span class="p">,</span><span class="w"> </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"motor"</span><span class="p">,</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">     </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.devices:MyMotor"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"passed"</span><span class="p">}</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="w">  </span><span class="nt">"lookups"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">    </span><span class="p">{</span><span class="nt">"section"</span><span class="p">:</span><span class="w"> </span><span class="s2">"wiring"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"camera.sig_frame -&gt; viewer.show"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"undecided"</span><span class="p">,</span>
-</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="w">     </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"'camera' declares no signal 'sig_frame'; its signals: sig_done"</span><span class="p">}</span>
-</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="w">  </span><span class="p">],</span>
-</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="w">  </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"the values given to constructors"</span><span class="p">,</span><span class="w"> </span><span class="s2">"what setup does"</span><span class="p">]</span>
-</span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"redsun"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span><span class="nt">"problems"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">    </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"value"</span><span class="p">,</span><span class="w"> </span><span class="nt">"where"</span><span class="p">:</span><span class="w"> </span><span class="s2">"presenters.p.workers"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input should be greater than or equal to 1"</span><span class="p">}</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">  </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stage"</span><span class="p">,</span><span class="w"> </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"motor"</span><span class="p">,</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">     </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.devices:MyMotor"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"passed"</span><span class="p">}</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="w">  </span><span class="nt">"lookups"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="w">    </span><span class="p">{</span><span class="nt">"section"</span><span class="p">:</span><span class="w"> </span><span class="s2">"wiring"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"camera.sig_frame -&gt; viewer.show"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"undecided"</span><span class="p">,</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="w">     </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"'camera' declares no signal 'sig_frame'; its signals: sig_done"</span><span class="p">}</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="w">  </span><span class="nt">"skipped"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"what a constructor checks itself"</span><span class="p">,</span><span class="w"> </span><span class="s2">"what setup does"</span><span class="p">]</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Its <code>problems</code> can have two more kinds than a plugin listing's: <code>value</code>, a
 value of the file that is refused, with its key path as <code>where</code>, and
 <code>session</code>, a session that can't be made or read at all, such as one naming a
-frontend that isn't installed. After a <code>session</code> problem, <code>components</code> and
-<code>lookups</code> are empty, because the check stopped where the build would.</p>
+frontend that isn't installed, or an entry missing a key the build can't go
+without. A <code>session</code> problem whose <code>where</code> names the files means the session
+couldn't be read, so <code>components</code> and <code>lookups</code> are empty; one whose <code>where</code>
+is an entry's path, such as <code>presenters.motor</code>, comes with the full report.</p>
 <p>Each report has a <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> Schema, a file that says exactly which keys the report
 can hold. They are published as
-<a href="../schemas/plugins-report.schema.json"><code>plugins-report.schema.json</code></a> and
+<a href="../schemas/plugins-report.schema.json"><code>plugins-report.schema.json</code></a>,
+<a href="../schemas/describe-report.schema.json"><code>describe-report.schema.json</code></a> and
 <a href="../schemas/check-report.schema.json"><code>check-report.schema.json</code></a>, written in
 <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> Schema 2020-12.</p>
 <h2 id="exit-codes">Exit codes<a class="headerlink" href="#exit-codes" title="Permanent link">&para;</a></h2>
@@ -6880,11 +7043,11 @@ can hold. They are published as
 <tbody>
 <tr>
 <td>0</td>
-<td>the help, the version or the plugins were printed, a check found nothing that failed, or the window of the example or of the session run was closed</td>
+<td>the help, the version or the plugins were printed, a description or a check found nothing that failed, or the window of the example or of the session run was closed</td>
 </tr>
 <tr>
 <td>1</td>
-<td>the example or the session run could not start, the files name no frontend, or a check found a problem or something that failed</td>
+<td>the example or the session run could not start, the files name no frontend, or a description or a check found a problem or something that failed</td>
 </tr>
 <tr>
 <td>2</td>

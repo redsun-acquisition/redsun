@@ -139,6 +139,9 @@
         <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0041-a-view-can-sit-in-the-status-bar/</loc>
       </url>
       <url>
+        <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/</loc>
+      </url>
+      <url>
         <loc>https://redsun-acquisition.github.io/redsun/explanation/derived-products/</loc>
       </url>
       <url>
