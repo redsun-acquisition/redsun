@@ -111,7 +111,7 @@ def problem_lines(
 class ListedClass(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """A class a manifest lists, written as its class path alone or as a mapping."""
 
-    class_: ClassPath = Field(alias="class")
+    class_path: ClassPath = Field(alias="class")
     """The class, as `module:ClassName`."""
 
     description: str | None = None

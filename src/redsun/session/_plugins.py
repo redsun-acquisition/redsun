@@ -141,7 +141,7 @@ def class_path(plugin_name: str, plugin_id: str, group: str) -> str:
         If the plugin is not installed, or its manifest has no such entry.
     """
     entries: dict[str, ListedClass] = getattr(manifest(plugin_name), group)
-    return listed_item(entries, plugin_name, plugin_id, group).class_
+    return listed_item(entries, plugin_name, plugin_id, group).class_path
 
 
 def listed_title(plugin_name: str | None, plugin_id: str | None) -> str | None:
@@ -177,7 +177,7 @@ def class_path_of(name: str) -> str:
     if name not in hooks:
         known = ", ".join(sorted(hooks)) or "none"
         raise HookError(f"unknown hook provider {name!r}; built-in names: {known}")
-    return hooks[name].class_
+    return hooks[name].class_path
 
 
 def listed_item(

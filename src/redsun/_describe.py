@@ -95,7 +95,7 @@ def report(
 def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, str]]:
     """Return the group, id and class path of each entry `describe_report` describes."""
     return [
-        (group, entry_id, listed.class_)
+        (group, entry_id, listed.class_path)
         for group in GROUPS
         for entry_id, listed in sorted(getattr(manifest, group).items())
     ]
