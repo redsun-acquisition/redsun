@@ -34,7 +34,7 @@ from ..services._transports import CHANNEL_ACCESS
 from ._compute import component_kinds
 from ._factories import constructor, positional_only, resolved
 from ._frontend import Frontend
-from ._plugins import resolve, service_entry
+from ._plugins import listed_title, resolve, service_entry
 from ._questions import is_protocol_union, shape_of
 
 if TYPE_CHECKING:
@@ -1026,8 +1026,13 @@ def from_config(
                     )
                 continue
             refused: Exception | None = None
+            given = keywords(entry)
             try:
                 target = resolve(entry.plugin_name, entry.plugin_id, section_name)
+                if kind is Layer.VIEW and "title" not in given:
+                    title = listed_title(entry.plugin_name, entry.plugin_id)
+                    if title is not None:
+                        given["title"] = title
             except PluginError as e:
                 target, refused = object, e
             if target is None:
@@ -1044,7 +1049,7 @@ def from_config(
                 target,
                 cfg_key,
                 kind,
-                keywords(entry),
+                given,
                 refusal=refused,
                 frontend=frontend,
             )

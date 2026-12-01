@@ -14,6 +14,7 @@ import yaml
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     Field,
     ValidationError,
     WithJsonSchema,
@@ -54,6 +55,11 @@ ClassPath = Annotated[
     WithJsonSchema({"type": "string", "pattern": f"^{CLASS_PATH}$"}),
 ]
 """A class named as `module:ClassName`, imported only when a session uses it."""
+
+
+def entry_mapping(value: object) -> object:
+    """Read a class path written alone as the entry holding only that class."""
+    return {"class": value} if isinstance(value, str) else value
 
 
 def import_class(path: str) -> type:
@@ -102,8 +108,41 @@ def problem_lines(
     return lines
 
 
+class ListedClass(BaseModel, extra="forbid", use_attribute_docstrings=True):
+    """A class a manifest lists, written as its class path alone or as a mapping."""
+
+    class_path: ClassPath = Field(alias="class")
+    """The class, as `module:ClassName`."""
+
+    description: str | None = None
+    """One line about the component, for a tool listing what a plugin offers."""
+
+
+class ListedView(ListedClass):
+    """A view class a manifest lists."""
+
+    title: str | None = Field(default=None, min_length=1)
+    """The text the window shows for the view, unless the session gives one."""
+
+
+Listed = Annotated[
+    ListedClass,
+    BeforeValidator(entry_mapping, json_schema_input_type=ClassPath | ListedClass),
+]
+"""A manifest entry naming a class, read from either way of writing it."""
+
+ListedViewEntry = Annotated[
+    ListedView,
+    BeforeValidator(entry_mapping, json_schema_input_type=ClassPath | ListedView),
+]
+"""A manifest entry naming a view class, read from either way of writing it."""
+
+
 class ServiceEntry(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """How a manifest launches a service; a session file may override any of it."""
+
+    description: str | None = None
+    """One line about the service, for a tool listing what a plugin offers."""
 
     module: str
     """Module run as `python -m <module>`."""
@@ -132,25 +171,25 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     )
     """The manifest format the file is written for, one of `MANIFEST_VERSIONS`."""
 
-    devices: dict[str, ClassPath] = {}
+    devices: dict[str, Listed] = {}
     """Device classes by id."""
 
-    presenters: dict[str, ClassPath] = {}
+    presenters: dict[str, Listed] = {}
     """Presenter classes by id."""
 
-    views: dict[str, ClassPath] = {}
+    views: dict[str, ListedViewEntry] = {}
     """View classes by id."""
 
-    stacks: dict[str, ClassPath] = {}
+    stacks: dict[str, Listed] = {}
     """Stack classes by id."""
 
-    providers: dict[str, ClassPath] = {}
+    providers: dict[str, Listed] = {}
     """Classes registering shared values, by id."""
 
     services: dict[str, ServiceEntry] = {}
     """Services by id."""
 
-    hooks: dict[str, ClassPath] = {}
+    hooks: dict[str, Listed] = {}
     """Hook provider classes by the short name a session file gives them."""
 
     @field_validator("schema_version")

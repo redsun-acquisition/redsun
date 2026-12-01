@@ -244,7 +244,11 @@ def plugins_report() -> PluginsReport:
                     )
                 else:
                     entry = Entry.model_validate(
-                        {"group": group, "plugin_id": plugin_id, "class": listed}
+                        {
+                            "group": group,
+                            "plugin_id": plugin_id,
+                            "class": listed.class_path,
+                        }
                     )
                 entries.append(entry)
         plugins.append(
