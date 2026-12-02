@@ -15,6 +15,7 @@ __all__ = [
     "HookError",
     "PluginError",
     "RegistrationError",
+    "ShutdownError",
 ]
 
 
@@ -74,3 +75,10 @@ class PluginError(RuntimeError):
 
 class RegistrationError(TypeError):
     """Raised when a key is registered a second time."""
+
+
+class ShutdownError(RuntimeError):
+    """Raised when a release raised while a running session shut down.
+
+    The error the release raised is its cause.
+    """

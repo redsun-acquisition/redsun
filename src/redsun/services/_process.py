@@ -206,6 +206,11 @@ def settle(stopped: asyncio.Future[None]) -> None:
 def interrupt_when_stdin_closes() -> None:
     """Send `SIGINT` to the main thread of this process once standard input closes."""
     sys.stdin.read()
+    interrupt_main_thread()
+
+
+def interrupt_main_thread() -> None:
+    """Send `SIGINT` to the main thread of this process, as Ctrl+C does."""
     main = threading.main_thread().ident
     if sys.platform != "win32" and main is not None:
         # on POSIX a signal raised here reaches this thread only, and a main

@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
+import threading
+from contextlib import suppress
 from importlib.resources import files
 from pathlib import Path  # noqa: TC003
 from typing import Annotated, Any
@@ -274,6 +278,33 @@ def print_describe(report: DescribeReport) -> None:
             typer.echo(f"  {problem.where}: {problem.message}")
 
 
+def stdin_is_pipe() -> bool:
+    """Return whether this process reads its standard input from a pipe or a socket."""
+    try:
+        mode = os.fstat(0).st_mode
+    except OSError:
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+
+
+def stop_when_stdin_closes(
+    session: Session, started: threading.Event, requested: threading.Event
+) -> None:
+    """Ask *session* to stop once standard input ends or fails, dropping what it reads before.
+
+    The stop waits for *started*, which the thread starting this one sets.
+    """
+    # a read error means the program at the other end is gone, as an end does
+    with suppress(OSError):
+        while os.read(0, 65536):
+            pass
+    # an interrupt landing while the starting thread waits in Thread.start
+    # leaves its lock unlocked and surfaces as RuntimeError, not as itself
+    started.wait()
+    requested.set()
+    session.request_stop()
+
+
 # typer reads the annotations at runtime, so `Path` and `ProfileKind` are real imports
 @app.command()
 def run(
@@ -304,8 +335,30 @@ def run(
         bool,
         typer.Option("--strict", help="Stop when a component fails to build."),
     ] = False,
+    stop_on_stdin_close: Annotated[
+        bool,
+        typer.Option(
+            "--stop-on-stdin-close",
+            help=(
+                "Shut the session down when standard input, which must be a "
+                "pipe or a socket, closes. A stop during the service start "
+                "waits for it, up to each service's startup_timeout (15 s by "
+                "default), then takes up to the stop_timeout of each service "
+                "(10 s per step by default) plus each component's shutdown."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Run the session the files describe, with the frontend they name."""
+    if stop_on_stdin_close and not stdin_is_pipe():
+        typer.echo(
+            "--stop-on-stdin-close needs standard input to be a pipe or a "
+            "socket from the program that starts the session; it is a "
+            "terminal, a file, the null device or missing.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    requested = threading.Event()
     sources: list[Path | dict[str, bool]] = [*files]
     if mock:
         sources.append({"mock": True})
@@ -322,9 +375,23 @@ def run(
                 err=True,
             )
             raise typer.Exit(1)
+        if stop_on_stdin_close:
+            started = threading.Event()
+            threading.Thread(
+                target=stop_when_stdin_closes,
+                args=(session, started, requested),
+                name="stdin-stop",
+                daemon=True,
+            ).start()
+            started.set()
         session.run()
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback
     except (BuildError, HookError, ImportError, OSError, TypeError, ValueError) as e:
         typer.echo(f"The session could not start. {e}", err=True)
         raise typer.Exit(1) from e
+    except KeyboardInterrupt:
+        # the stop asked for while the session was building; a Ctrl+C
+        # nobody asked for through stdin ends as before
+        if not requested.is_set():
+            raise

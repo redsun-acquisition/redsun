@@ -226,6 +226,7 @@ of the file:
 | `--log-level LEVEL` | sets the level the session logs at, such as `DEBUG` |
 | `--profile start` or `--profile run` | profiles the session's start or its whole run, as [Profile a session](../how-to/profile-a-session.md) shows |
 | `--profile-dir PATH` | names the folder the profile is written to |
+| `--stop-on-stdin-close` | shuts the session down when its standard input closes, as [Stopping from the program that started it](#stopping-from-the-program-that-started-it) explains |
 
 The command runs a session that has a frontend. A file naming no `frontend`
 describes a session with nothing to show, so the command refuses it, exits
@@ -233,6 +234,30 @@ with 1 and lists the frontends installed. You start such a session from
 Python instead, as [Run a session without a GUI](../how-to/run-without-a-gui.md)
 shows. The command also exits with 1, printing the reason, when a file can't
 be read or the session can't be built.
+
+### Stopping from the program that started it
+
+With `--stop-on-stdin-close`, the program that starts the session, such as
+a launcher with a stop button, stops it by closing the session's standard
+input. The session then shuts down as it does when its window closes,
+giving back every [release](../explanation/glossary.md#release) it took, so
+the [services](../explanation/glossary.md#service) it launched stop too. Nobody may be there to answer, so the session asks nothing: it
+skips the unsaved-changes prompt and the `confirm_close`
+[hook](../explanation/glossary.md#hook). A stop that arrives while the session
+is still building gives back what the finished steps took.
+
+Standard input has to be a pipe or a socket from that program. The command
+refuses a terminal, a file, the null device or a missing standard input at
+once and exits with 1, so a launcher's mistake doesn't look like a session
+that vanished. Whatever the program writes before closing it is read and
+dropped.
+
+A stop that arrives while the services start first waits for the starts
+under way, up to each service's `startup_timeout`, 15 seconds by default.
+After that it takes up to the `stop_timeout` of each service the session
+launched, 10 seconds per step by default, plus each component's `shutdown`:
+at most 5 seconds for an async one, and as long as it runs for a plain one.
+A launcher that kills the process sooner skips what is left of the shutdown.
 
 ## Reports
 
@@ -379,6 +404,7 @@ JSON Schema 2020-12.
 
 | Code | When |
 | --- | --- |
-| 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, or the window of the example or of the session run was closed |
-| 1 | the example or the session run could not start, the files name no frontend, or a description or a check found a problem or something that failed |
+| 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of the session run was closed, or the session run stopped because its standard input closed |
+| 1 | the example or the session run could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, a release raised while the session shut down, or a description or a check found a problem or something that failed |
 | 2 | an option or a style the command does not know |
+| 130 | Ctrl+C interrupted the command |

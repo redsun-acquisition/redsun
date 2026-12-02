@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import subprocess
 import sys
 from importlib.metadata import EntryPoint
@@ -19,7 +21,7 @@ from typer.testing import CliRunner
 from redsun import __version__
 from redsun._cli import app, styles
 from redsun._reports import CheckReport
-from redsun.errors import BuildError, HookError
+from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
 from redsun.qt import QtHook, QtSession
@@ -364,6 +366,21 @@ def test_run_refuses_a_session_it_cannot_start(
     assert reason in done.output
 
 
+def test_run_takes_a_socket_on_its_standard_input_as_a_pipe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Accept a socket on standard input for the option, which a launcher built on `libuv` gives."""
+    fstat = os.fstat
+    socket = os.stat_result((stat.S_IFSOCK | 0o600, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    monkeypatch.setattr(os, "fstat", lambda fd: socket if fd == 0 else fstat(fd))
+
+    done = runner.invoke(
+        app, ["run", "--stop-on-stdin-close", str(tmp_path / "missing.yaml")], env=WIDE
+    )
+
+    assert "could not start" in done.output
+
+
 @pytest.mark.qt
 def test_run_reports_a_session_that_fails_to_build(
     mock_plugin: None, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
@@ -379,6 +396,40 @@ def test_run_reports_a_session_that_fails_to_build(
 
     assert done.exit_code == 1
     assert "a strict session skipped a component" in done.output
+
+
+@pytest.mark.qt
+def test_run_lets_a_shutdown_error_through_with_its_traceback(
+    mock_plugin: None, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit with 1 and leave `ShutdownError` uncaught, so it is not reported as a session that could not start."""
+
+    def fail_at_shutdown(session: QtSession) -> None:
+        raise ShutdownError("a release raised") from OSError("gone")
+
+    monkeypatch.setattr(QtSession, "run", fail_at_shutdown)
+
+    done = runner.invoke(app, ["run", str(CONFIGS / "mock_session.yaml")])
+
+    assert done.exit_code == 1
+    assert isinstance(done.exception, ShutdownError)
+    assert "could not start" not in done.output
+
+
+@pytest.mark.qt
+def test_run_keeps_an_interrupt_it_did_not_request(
+    mock_plugin: None, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit with 130, as an interrupted command does, on a `KeyboardInterrupt` the command did not request."""
+
+    def interrupt(session: QtSession) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(QtSession, "run", interrupt)
+
+    done = runner.invoke(app, ["run", str(CONFIGS / "mock_session.yaml")])
+
+    assert done.exit_code == 130
 
 
 def test_check_prints_the_report_as_json(mock_plugin: None, tmp_path: Path) -> None:

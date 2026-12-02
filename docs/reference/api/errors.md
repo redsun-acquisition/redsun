@@ -16,3 +16,4 @@ The exceptions a session raises. `redsun` re-exports each of them.
         - HookError
         - PluginError
         - RegistrationError
+        - ShutdownError
