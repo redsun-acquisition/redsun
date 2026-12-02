@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
+import threading
 from importlib.resources import files
 from pathlib import Path  # noqa: TC003
 from typing import Annotated, Any
@@ -274,6 +277,22 @@ def print_describe(report: DescribeReport) -> None:
             typer.echo(f"  {problem.where}: {problem.message}")
 
 
+def stdin_is_pipe() -> bool:
+    """Return whether this process reads its standard input from a pipe."""
+    try:
+        return stat.S_ISFIFO(os.fstat(0).st_mode)
+    except OSError:
+        return False
+
+
+def stop_when_stdin_closes(session: Session, requested: threading.Event) -> None:
+    """Ask *session* to stop once standard input ends, dropping what it reads before."""
+    while os.read(0, 65536):
+        pass
+    requested.set()
+    session.request_stop()
+
+
 # typer reads the annotations at runtime, so `Path` and `ProfileKind` are real imports
 @app.command()
 def run(
@@ -304,8 +323,29 @@ def run(
         bool,
         typer.Option("--strict", help="Stop when a component fails to build."),
     ] = False,
+    stop_on_stdin_close: Annotated[
+        bool,
+        typer.Option(
+            "--stop-on-stdin-close",
+            help=(
+                "Shut the session down when standard input, which must be a "
+                "pipe, closes. A stop takes up to the stop_timeout of each "
+                "service the session launched, 10 s per step by default, plus "
+                "5 s for each component's shutdown."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Run the session the files describe, with the frontend they name."""
+    if stop_on_stdin_close and not stdin_is_pipe():
+        typer.echo(
+            "--stop-on-stdin-close needs standard input to be a pipe from the "
+            "program that starts the session; it is a terminal, a file, the "
+            "null device or missing.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    requested = threading.Event()
     sources: list[Path | dict[str, bool]] = [*files]
     if mock:
         sources.append({"mock": True})
@@ -322,9 +362,21 @@ def run(
                 err=True,
             )
             raise typer.Exit(1)
+        if stop_on_stdin_close:
+            threading.Thread(
+                target=stop_when_stdin_closes,
+                args=(session, requested),
+                name="stdin-stop",
+                daemon=True,
+            ).start()
         session.run()
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback
     except (BuildError, HookError, ImportError, OSError, TypeError, ValueError) as e:
         typer.echo(f"The session could not start. {e}", err=True)
         raise typer.Exit(1) from e
+    except KeyboardInterrupt:
+        # the stop asked for while the session was building or showing its
+        # window; a Ctrl+C nobody asked for through stdin ends as before
+        if not requested.is_set():
+            raise

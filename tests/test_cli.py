@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from redsun import __version__
 from redsun._cli import app, styles
 from redsun._reports import CheckReport
-from redsun.errors import BuildError, HookError
+from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
 from redsun.qt import QtHook, QtSession
@@ -379,6 +379,40 @@ def test_run_reports_a_session_that_fails_to_build(
 
     assert done.exit_code == 1
     assert "a strict session skipped a component" in done.output
+
+
+@pytest.mark.qt
+def test_run_lets_a_shutdown_error_through_with_its_traceback(
+    mock_plugin: None, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit with 1 and leave `ShutdownError` uncaught, so it is not reported as a session that could not start."""
+
+    def fail_at_shutdown(session: QtSession) -> None:
+        raise ShutdownError("a release raised") from OSError("gone")
+
+    monkeypatch.setattr(QtSession, "run", fail_at_shutdown)
+
+    done = runner.invoke(app, ["run", str(CONFIGS / "mock_session.yaml")])
+
+    assert done.exit_code == 1
+    assert isinstance(done.exception, ShutdownError)
+    assert "could not start" not in done.output
+
+
+@pytest.mark.qt
+def test_run_keeps_an_interrupt_it_did_not_request(
+    mock_plugin: None, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exit with 130, as an interrupted command does, on a `KeyboardInterrupt` the command did not request."""
+
+    def interrupt(session: QtSession) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(QtSession, "run", interrupt)
+
+    done = runner.invoke(app, ["run", str(CONFIGS / "mock_session.yaml")])
+
+    assert done.exit_code == 130
 
 
 def test_check_prints_the_report_as_json(mock_plugin: None, tmp_path: Path) -> None:

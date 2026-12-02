@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import threading
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,9 +13,53 @@ import pytest
 from tests.sdk.helpers import kept_under
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 pytestmark = pytest.mark.qt
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+windows_only = pytest.mark.skipif(
+    sys.platform != "win32", reason="a console window exists on Windows only"
+)
+
+CLI = """
+import sys
+from importlib.metadata import EntryPoint
+from pathlib import Path
+from unittest import mock
+
+from qtpy.QtCore import QTimer
+
+from redsun._cli import app
+from redsun.qt import QtSession
+
+shown = QtSession.show
+
+
+def show(self: QtSession) -> None:
+    shown(self)
+    QTimer.singleShot(0, lambda: print("event loop running", flush=True))
+
+
+QtSession.show = show
+entry = mock.Mock(spec=EntryPoint)
+entry.name = "stand-ins"
+entry.value = "redsun.yaml"
+entry.dist = None
+with (
+    mock.patch("redsun._manifest.entry_points", return_value=[entry]),
+    mock.patch("redsun._manifest.files", side_effect=lambda _: Path(sys.argv[1])),
+):
+    app(["run", "--stop-on-stdin-close", sys.argv[2]])
+"""
+
+REFUSED = """
+from redsun._cli import app
+
+app(["run", "--stop-on-stdin-close", "missing.yaml"])
+"""
 
 SERVICE_START = """
 import sys
@@ -124,6 +170,72 @@ class Failing(Plain):
 """
 
 
+@pytest.fixture
+def session_file(tmp_path: Path) -> Path:
+    """Write a plugin listing the stand-in service, and a Qt session file launching it."""
+    plugin = tmp_path / "plugin"
+    plugin.mkdir()
+    (plugin / "redsun.yaml").write_text(
+        "services:\n"
+        "  stand-in:\n"
+        "    module: mock_pkg.service.stand_in\n"
+        "    ready: stand-in ready\n"
+    )
+    path = tmp_path / "session.yaml"
+    path.write_text(
+        "session: stopped\n"
+        "frontend: qt\n"
+        "services:\n"
+        "  ioc:\n"
+        "    plugin_name: stand-ins\n"
+        "    plugin_id: stand-in\n"
+        "    args:\n"
+        f"      touch: {(tmp_path / 'started').as_posix()}\n"
+        f"      ready-when: {(tmp_path / 'go').as_posix()}\n"
+    )
+    return path
+
+
+def start_cli(
+    session_file: Path, tmp_path: Path, creationflags: int = 0
+) -> tuple[subprocess.Popen[str], list[str], threading.Thread]:
+    """Start `redsun run --stop-on-stdin-close` on *session_file*, collecting its output lines."""
+    child = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            kept_under(tmp_path) + CLI,
+            str(tmp_path / "plugin"),
+            str(session_file),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        creationflags=creationflags,
+    )
+    lines: list[str] = []
+    assert child.stdout is not None
+    reader = threading.Thread(target=lines.extend, args=(child.stdout,), daemon=True)
+    reader.start()
+    return child, lines, reader
+
+
+def wait_for(
+    child: subprocess.Popen[str],
+    lines: list[str],
+    condition: Callable[[], bool],
+    what: str,
+    timeout: float = 60.0,
+) -> None:
+    """Return once *condition* holds, failing the test if *child* exits first or after *timeout* seconds."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if child.poll() is not None or time.monotonic() > deadline:
+            pytest.fail(f"no {what}; the child printed:\n" + "".join(lines))
+        time.sleep(0.05)
+
+
 def run_script(
     script: str, tmp_path: Path, *args: str
 ) -> subprocess.CompletedProcess[str]:
@@ -169,3 +281,59 @@ def test_a_release_that_raises_ends_the_run_with_shutdown_error(
     assert done.returncode == 1
     assert "ShutdownError" in done.stderr
     assert "the presenter could not let go" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "flags", [0, pytest.param(NO_WINDOW, marks=windows_only, id="no-window")]
+)
+def test_a_closed_stdin_stops_the_running_session(
+    flags: int, launchable: None, session_file: Path, tmp_path: Path
+) -> None:
+    """Stop the running session once its stdin closes, not at the first line written to it, and stop its service."""
+    (tmp_path / "go").touch()
+    child, lines, reader = start_cli(session_file, tmp_path, flags)
+    wait_for(child, lines, lambda: "event loop running\n" in lines, "event loop")
+    assert child.stdin is not None
+    child.stdin.write("ignored\n")
+    child.stdin.flush()
+    time.sleep(1)
+    assert child.poll() is None, "".join(lines)
+
+    child.stdin.close()
+    child.wait(timeout=60)
+    reader.join(timeout=10)
+
+    assert child.returncode == 0, "".join(lines)
+    assert any("Service 'ioc' stopped with exit code 0" in line for line in lines)
+
+
+def test_a_closed_stdin_stops_a_session_still_starting(
+    launchable: None, session_file: Path, tmp_path: Path
+) -> None:
+    """Stop a session whose service is still starting, exit 0 and stop the service."""
+    child, lines, reader = start_cli(session_file, tmp_path)
+    wait_for(child, lines, (tmp_path / "started").exists, "service process")
+    assert child.stdin is not None
+
+    child.stdin.close()
+    (tmp_path / "go").touch()
+    child.wait(timeout=60)
+    reader.join(timeout=10)
+
+    assert child.returncode == 0, "".join(lines)
+    assert any("Service 'ioc' stopped with exit code 0" in line for line in lines)
+
+
+def test_the_option_refuses_a_stdin_that_is_not_a_pipe(tmp_path: Path) -> None:
+    """Exit with 1 and name the option when stdin is the null device."""
+    done = subprocess.run(
+        [sys.executable, "-c", kept_under(tmp_path) + REFUSED],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert done.returncode == 1
+    assert "--stop-on-stdin-close" in done.stderr
