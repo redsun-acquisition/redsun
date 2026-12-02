@@ -1507,9 +1507,9 @@ class QtSession(DesktopSession[QMainWindow], Session):
         [`Session.request_stop`][redsun.Session.request_stop] does. From then
         on, the application quits from the GUI thread once the event loop
         runs, without the unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE`
-        hook. A modal
-        window already open, such as that prompt, is closed first, and its
-        answer ignored. Only the first call of a build has an effect.
+        hook. A modal window already open, such as that prompt, is closed
+        first, and its answer ignored. Only the first call of a build has an
+        effect.
         """
         with self._stop_lock:
             if self._stop_timer is None:
@@ -1536,8 +1536,8 @@ class QtSession(DesktopSession[QMainWindow], Session):
         """Build, show the window, and hand over to the event loop.
 
         An exception no slot caught is logged with its traceback, and the
-        window carries on. An interrupt, such as a stop requested before the
-        event loop runs, runs `shutdown` and leaves as `KeyboardInterrupt`.
+        window carries on. An interrupt, such as a stop requested while the
+        session builds, runs `shutdown` and leaves as `KeyboardInterrupt`.
 
         Raises
         ------

@@ -378,7 +378,7 @@ def run(
         typer.echo(f"The session could not start. {e}", err=True)
         raise typer.Exit(1) from e
     except KeyboardInterrupt:
-        # the stop asked for while the session was building or showing its
-        # window; a Ctrl+C nobody asked for through stdin ends as before
+        # the stop asked for while the session was building; a Ctrl+C
+        # nobody asked for through stdin ends as before
         if not requested.is_set():
             raise

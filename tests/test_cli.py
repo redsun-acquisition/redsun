@@ -369,7 +369,7 @@ def test_run_refuses_a_session_it_cannot_start(
 def test_run_takes_a_socket_on_its_standard_input_as_a_pipe(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Accept a socket on standard input for the option, which a launcher built on libuv gives."""
+    """Accept a socket on standard input for the option, which a launcher built on `libuv` gives."""
     fstat = os.fstat
     socket = os.stat_result((stat.S_IFSOCK | 0o600, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     monkeypatch.setattr(os, "fstat", lambda fd: socket if fd == 0 else fstat(fd))
