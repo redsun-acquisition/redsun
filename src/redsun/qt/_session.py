@@ -58,7 +58,7 @@ from app_model.types import KeyBinding, KeyBindingRule, KeyCode, MenuRule, Toggl
 from platformdirs import user_documents_dir
 from psygnal import emit_queued
 from psygnal.qt import start_emitting_from_queue
-from qtpy.QtCore import QByteArray, QEvent, QMetaObject, QObject, QRect
+from qtpy.QtCore import QByteArray, QEvent, QMetaObject, QObject, QRect, QTimer
 from qtpy.QtCore import Qt as QtNamespace
 from qtpy.QtGui import QAction, QKeySequence
 from qtpy.QtWidgets import (
@@ -450,7 +450,6 @@ class QtSession(DesktopSession[QMainWindow], Session):
         "_command_tasks",
         "_conditional_actions",
         "_default_state",
-        "_loop_running",
         "_main_window",
         "_model",
         "_qt_app",
@@ -458,6 +457,7 @@ class QtSession(DesktopSession[QMainWindow], Session):
         "_shortcuts_dialog",
         "_shown_layout",
         "_sized",
+        "_stop_timer",
         "_unbindable",
         "_view_keys",
         "_window_actions",
@@ -516,7 +516,7 @@ class QtSession(DesktopSession[QMainWindow], Session):
         self._model: Application | None = None
         self._qt_app: QApplication | None = None
         self._window_widgets: set[QWidget] = set()
-        self._loop_running = False
+        self._stop_timer: QTimer | None = None
 
     @property
     def main_window(self) -> QModelMainWindow:
@@ -1506,18 +1506,30 @@ class QtSession(DesktopSession[QMainWindow], Session):
         Before the event loop runs, this raises `SIGINT` in the main thread,
         as [`Session.request_stop`][redsun.Session.request_stop] does. Once
         the loop runs, the application quits from the GUI thread, without the
-        unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE` hook. A prompt
-        already open is dismissed and its answer ignored. Only the first call
-        of a build has an effect.
+        unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE` hook. A modal
+        window already open, such as that prompt, is closed first, and its
+        answer ignored. Only the first call of a build has an effect.
         """
         with self._stop_lock:
-            if not self._loop_running:
+            if self._stop_timer is None:
                 super().request_stop()
             elif not self._stop_requested:
                 self._stop_requested = True
-                QMetaObject.invokeMethod(
-                    self.app, "quit", QtNamespace.ConnectionType.QueuedConnection
-                )
+                queue_start(self._stop_timer)
+
+    def _stop_now(self) -> None:
+        """Quit the application, closing first the modal window open, if any."""
+        if not self._is_built or self._stop_timer is None:
+            return
+        modal = QApplication.activeModalWidget()
+        if modal is None:
+            self.app.quit()
+            return
+        # Qt emits aboutToQuit from quit, so quitting under a modal window's
+        # own loop would shut the session down beneath it; once closed, its
+        # loop returns before the posted start runs this again
+        modal.close()
+        queue_start(self._stop_timer)
 
     def run(self) -> NoReturn:
         """Build, show the window, and hand over to the event loop.
@@ -1557,16 +1569,20 @@ class QtSession(DesktopSession[QMainWindow], Session):
             # at 0 ms the timer fires on every pass and the idle loop never sleeps
             start_emitting_from_queue(16)
             self.show()
+            # created here, on the GUI thread, where its timeout then runs
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._stop_now)
             # inside the try: a request that took the lock first raised
             # SIGINT, which surfaces here, before the loop starts
             with self._stop_lock:
-                self._loop_running = True
+                self._stop_timer = timer
         except BaseException:
             self.shutdown()
             raise
         code = self.app.exec()
         with self._stop_lock:
-            self._loop_running = False
+            self._stop_timer = None
             self._stop_requested = True
         # no slot runs any more, and an error leaving run belongs on stderr
         sys.excepthook = previous_hook
@@ -1604,9 +1620,7 @@ class CloseGuard(QObject):
         if session is not None and not session._confirm_close():
             event.ignore()
             return True
-        # not the base method: a stop requested while the close prompt was
-        # open shuts the session down before the prompt returns, deleting obj
-        return False
+        return super().eventFilter(obj, event)
 
 
 def encoded(state: QByteArray) -> str:
@@ -2041,3 +2055,15 @@ def platform_key(rule: KeyBindingRule) -> str | None:
     if chosen is None or isinstance(chosen, str):
         return chosen
     return str(KeyBinding.validate(chosen))
+
+
+def queue_start(timer: QTimer) -> None:
+    """Start *timer* from the event loop of its thread, whichever thread calls this.
+
+    The start is posted rather than made, so even on the timer's own thread the
+    timeout runs once control is back in the event loop, never inside the
+    caller.
+    """
+    QMetaObject.invokeMethod(
+        timer, "start", QtNamespace.ConnectionType.QueuedConnection
+    )
