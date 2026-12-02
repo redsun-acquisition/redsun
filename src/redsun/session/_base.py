@@ -83,6 +83,7 @@ from ..injection._provides import (
     shared_keys,
 )
 from ..injection._registry import SESSION
+from ..services._process import interrupt_main_thread
 from ..services._transports import CHANNEL_ACCESS, TRANSPORTS
 from ._compute import SessionCompute, asks_for_pool, component_kinds, executor_params
 from ._declarations import (
@@ -313,6 +314,8 @@ class Session(BuildableSession):
         "_shortcut_overrides",
         "_skipped_hooks",
         "_stacks",
+        "_stop_lock",
+        "_stop_requested",
         "_storage",
         "_transport",
         "_unresolved_services",
@@ -447,6 +450,9 @@ class Session(BuildableSession):
         self._filled: dict[object, object] = {}
         self._shared_values: list[tuple[str, object]] = []
         self._is_built = False
+        # reentrant: a frontend's request_stop calls this one while holding it
+        self._stop_lock = threading.RLock()
+        self._stop_requested = False
         self._profile = recording
         if recording is not None:
             # started last, so a refused keyword leaves nothing running; its
@@ -866,6 +872,8 @@ class Session(BuildableSession):
         if self._is_built:
             logger.warning("Session already built, skipping rebuild")
             return self
+        with self._stop_lock:
+            self._stop_requested = False
         try:
             self.read_configuration()
             self.start_runtime()
@@ -900,6 +908,21 @@ class Session(BuildableSession):
         if self._profile is not None and self._profile.kind == "start":
             self._stop_profile()
         return self
+
+    def request_stop(self) -> None:
+        """Ask the session to stop, as Ctrl+C does, from any thread.
+
+        `SIGINT` is raised in the main thread, so a session whose loop stops
+        on Ctrl+C stops on it. Only the first call of a build has an effect.
+        A request made before the build finished leaves the build as
+        `KeyboardInterrupt`, after `shutdown` gave back what the finished
+        steps took.
+        """
+        with self._stop_lock:
+            if self._stop_requested:
+                return
+            self._stop_requested = True
+            interrupt_main_thread()
 
     def open_span(self) -> AbstractContextManager[Callable[[str], None]]:
         """Return the span the build announces its steps to.
@@ -2223,7 +2246,9 @@ class Session(BuildableSession):
         """Start the launched services together, and attach to the rest.
 
         The step takes as long as the slowest service. A service that does not
-        start is logged, and devices naming it are skipped. Each stop is a
+        start is logged, and devices naming it are skipped. An interrupt, such
+        as a stop request, waits for the starts under way and stops every
+        service they launched before it leaves the step. Each stop is a
         release, so `shutdown` stops services after every component, the last
         declared first. Before that it closes what the transport holds open
         to them, so no connection is cut under it and a rebuilt session
@@ -2239,11 +2264,19 @@ class Session(BuildableSession):
         if self._configuration().mock:
             logger.info("Services not started: the session is mocked")
             return
-        with ThreadPoolExecutor(len(self._services), "service-start") as pool:
+        pool = ThreadPoolExecutor(len(self._services), "service-start")
+        try:
             starts = {
                 name: pool.submit(service.start)
                 for name, service in self._services.items()
             }
+            pool.shutdown()
+        except BaseException:
+            # a start still running would launch its process after a stop made now
+            pool.shutdown(cancel_futures=True)
+            for service in self._services.values():
+                service.stop()
+            raise
         for name, start in starts.items():
             error = start.exception()
             if error is not None:
