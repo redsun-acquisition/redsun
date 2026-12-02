@@ -1503,10 +1503,11 @@ class QtSession(DesktopSession[QMainWindow], Session):
     def request_stop(self) -> None:
         """Ask the session to stop, from any thread.
 
-        Before the event loop runs, this raises `SIGINT` in the main thread,
-        as [`Session.request_stop`][redsun.Session.request_stop] does. Once
-        the loop runs, the application quits from the GUI thread, without the
-        unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE` hook. A modal
+        While the session builds, this raises `SIGINT` in the main thread, as
+        [`Session.request_stop`][redsun.Session.request_stop] does. From then
+        on, the application quits from the GUI thread once the event loop
+        runs, without the unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE`
+        hook. A modal
         window already open, such as that prompt, is closed first, and its
         answer ignored. Only the first call of a build has an effect.
         """
@@ -1562,6 +1563,18 @@ class QtSession(DesktopSession[QMainWindow], Session):
                 failures.append(e)
 
         try:
+            # created on the GUI thread, where its timeout then runs, and
+            # before the window shows: an interrupt surfacing in one of the
+            # Python callbacks Qt makes while it shows would be swallowed
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._stop_now)
+            with self._stop_lock:
+                self._stop_timer = timer
+                # a request made while the session built raised SIGINT, which
+                # surfaces in this try unless a Qt callback swallowed it
+                if self._stop_requested:
+                    queue_start(timer)
             # here rather than in build: a session built for a test never shows
             # its window, and that geometry means nothing
             self.on_release(self.save_layout)
@@ -1569,14 +1582,6 @@ class QtSession(DesktopSession[QMainWindow], Session):
             # at 0 ms the timer fires on every pass and the idle loop never sleeps
             start_emitting_from_queue(16)
             self.show()
-            # created here, on the GUI thread, where its timeout then runs
-            timer = QTimer()
-            timer.setSingleShot(True)
-            timer.timeout.connect(self._stop_now)
-            # inside the try: a request that took the lock first raised
-            # SIGINT, which surfaces here, before the loop starts
-            with self._stop_lock:
-                self._stop_timer = timer
         except BaseException:
             self.shutdown()
             raise

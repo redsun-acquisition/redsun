@@ -101,14 +101,31 @@ except KeyboardInterrupt:
     print("interrupted", flush=True)
 """
 
+LATE = """
+from redsun import Session
+
+
+class Late(Session):
+    config = {"session": "late"}
+
+
+session = Late()
+session.build()
+session.shutdown()
+session.request_stop()
+print("no interrupt", flush=True)
+"""
+
 LIBRARY = """
+import os
 import sys
 import threading
 
-from qtpy.QtCore import QTimer
+from qtpy.QtCore import QEvent, QObject, QTimer
+from qtpy.QtWidgets import QWidget
 
-from redsun import AsHook, AsPresenter
-from redsun.qt import QtSession
+from redsun import AsHook, AsPresenter, AsView
+from redsun.qt import Central, QtSession
 
 CASE = sys.argv[1]
 
@@ -136,18 +153,58 @@ class Fails:
         raise OSError("the presenter could not let go")
 
 
+class StopOnShow(QObject):
+    def __init__(self, session: QtSession) -> None:
+        super().__init__()
+        self.session = session
+        self.fired = False
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # the interrupt surfaces in this callback, which the binding swallows
+        if event is not None and event.type() == QEvent.Type.Show and not self.fired:
+            self.fired = True
+            stop = threading.Thread(target=self.session.request_stop)
+            stop.start()
+            stop.join()
+        return False
+
+
+class Swallows(QWidget):
+    placement = Central()
+    fired = False
+
+    def __init__(self, name: str, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.name = name
+        QWidget(self)
+
+    def event(self, event: QEvent) -> bool:
+        # the interrupt surfaces in this callback, which the binding swallows
+        if not self.fired:
+            self.fired = True
+            stop = threading.Thread(target=SESSION.request_stop)
+            stop.start()
+            stop.join()
+        return super().event(event)
+
+
 class Plain(QtSession):
     config = {"session": "stopped"}
 
     tunable: AsPresenter[Tunable]
 
     def show(self) -> None:
+        if CASE == "showing":
+            self.stop_on_show = StopOnShow(self)
+            self.main_window.installEventFilter(self.stop_on_show)
         super().show()
         QTimer.singleShot(0, self.after_start)
 
     def after_start(self) -> None:
         self.tunable.step = 9.0
-        if CASE == "prompt":
+        if CASE in ("showing", "building"):
+            QTimer.singleShot(10_000, lambda: os._exit(3))
+        elif CASE == "prompt":
             threading.Timer(0.5, self.request_stop).start()
             self.main_window.close()
         else:
@@ -166,7 +223,19 @@ class Failing(Plain):
     fails: AsPresenter[Fails]
 
 
-{"plain": Plain, "prompt": Plain, "hook": Hooked, "release": Failing}[CASE]().run()
+class Building(Plain):
+    swallows: AsView[Swallows]
+
+
+SESSION = {
+    "plain": Plain,
+    "prompt": Plain,
+    "showing": Plain,
+    "building": Building,
+    "hook": Hooked,
+    "release": Failing,
+}[CASE]()
+SESSION.run()
 """
 
 
@@ -260,16 +329,35 @@ def test_a_stop_during_the_service_start_stops_the_service(
     assert "Service 'stand_in' stopped with exit code 0" in done.stdout
 
 
-@pytest.mark.parametrize("case", ["plain", "prompt", "hook"])
+def test_a_stop_requested_after_the_session_shut_down_does_nothing(
+    tmp_path: Path,
+) -> None:
+    """Raise no interrupt for a stop requested once the session shut down."""
+    done = run_script(LATE, tmp_path)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "no interrupt" in done.stdout
+
+
+@pytest.mark.parametrize("case", ["plain", "prompt", "showing", "hook"])
 def test_a_requested_stop_closes_the_window_without_asking(
     case: str, tmp_path: Path
 ) -> None:
-    """Close a running session on request, past its unsaved changes, an open prompt and a refusing close hook."""
+    """Close a running session on request, past its unsaved changes, an open prompt and a refusing close hook, and on a request made while the window shows."""
     done = run_script(LIBRARY, tmp_path, case)
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "asked" not in done.stdout
     assert "Traceback" not in done.stderr
+
+
+def test_a_stop_swallowed_while_the_views_build_still_shuts_the_session_down(
+    tmp_path: Path,
+) -> None:
+    """Shut the session down once its loop runs, when the interrupt of a stop requested while a view builds lands in a Qt callback."""
+    done = run_script(LIBRARY, tmp_path, "building")
+
+    assert "Session shut down" in done.stdout, done.stdout + done.stderr
 
 
 def test_a_release_that_raises_ends_the_run_with_shutdown_error(

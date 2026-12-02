@@ -913,7 +913,8 @@ class Session(BuildableSession):
         """Ask the session to stop, as Ctrl+C does, from any thread.
 
         `SIGINT` is raised in the main thread, so a session whose loop stops
-        on Ctrl+C stops on it. Only the first call of a build has an effect.
+        on Ctrl+C stops on it. Only the first call of a build has an effect,
+        and a call once `shutdown` started has none.
         A request made before the build finished leaves the build as
         `KeyboardInterrupt`, after `shutdown` gave back what the finished
         steps took.
@@ -1591,6 +1592,9 @@ class Session(BuildableSession):
             The first error a release raised, once every release has run and
             the build is forgotten.
         """
+        with self._stop_lock:
+            # nothing is left to stop, and an interrupt would cut the releases short
+            self._stop_requested = True
         self._is_built = False
         self.disconnect_all()
         try:
