@@ -25,6 +25,7 @@ windows_only = pytest.mark.skipif(
 )
 
 CLI = """
+import os
 import sys
 from importlib.metadata import EntryPoint
 from pathlib import Path
@@ -44,6 +45,15 @@ def show(self: QtSession) -> None:
 
 
 QtSession.show = show
+if sys.argv[3:] == ["read-error"]:
+    read = os.read
+
+    def failing_read(fd: int, size: int) -> bytes:
+        if fd == 0:
+            raise ConnectionResetError("the launcher is gone")
+        return read(fd, size)
+
+    os.read = failing_read
 entry = mock.Mock(spec=EntryPoint)
 entry.name = "stand-ins"
 entry.value = "redsun.yaml"
@@ -121,8 +131,9 @@ import os
 import sys
 import threading
 
-from qtpy.QtCore import QEvent, QObject, QTimer
-from qtpy.QtWidgets import QWidget
+from qtpy.QtCore import QEvent, QEventLoop, QObject, QPoint, Qt, QTimer
+from qtpy.QtGui import QCloseEvent
+from qtpy.QtWidgets import QDialog, QMenu, QWidget
 
 from redsun import AsHook, AsPresenter, AsView
 from redsun.qt import Central, QtSession
@@ -151,6 +162,18 @@ class Fails:
 
     def shutdown(self) -> None:
         raise OSError("the presenter could not let go")
+
+
+class Refusing(QDialog):
+    def closeEvent(self, event: QCloseEvent | None) -> None:
+        if event is not None:
+            event.ignore()
+
+
+class Stubborn(QWidget):
+    def closeEvent(self, event: QCloseEvent | None) -> None:
+        if event is not None:
+            event.ignore()
 
 
 class StopOnShow(QObject):
@@ -204,6 +227,24 @@ class Plain(QtSession):
         self.tunable.step = 9.0
         if CASE in ("showing", "building"):
             QTimer.singleShot(10_000, lambda: os._exit(3))
+        elif CASE == "menu":
+            menu = QMenu(self.main_window)
+            menu.addAction("item")
+            threading.Timer(0.5, self.request_stop).start()
+            menu.exec(QPoint(0, 0))
+            if not self.is_built:
+                print("shut down under a nested loop", flush=True)
+        elif CASE == "refusing":
+            QTimer.singleShot(10_000, lambda: os._exit(3))
+            threading.Timer(0.5, self.request_stop).start()
+            Refusing(self.main_window).exec()
+        elif CASE == "stubborn":
+            QTimer.singleShot(3_000, lambda: os._exit(3))
+            threading.Timer(0.5, self.request_stop).start()
+            self.stubborn = Stubborn()
+            self.stubborn.setWindowModality(Qt.WindowModality.ApplicationModal)
+            self.stubborn.show()
+            QEventLoop().exec()
         elif CASE == "prompt":
             threading.Timer(0.5, self.request_stop).start()
             self.main_window.close()
@@ -231,6 +272,9 @@ SESSION = {
     "plain": Plain,
     "prompt": Plain,
     "showing": Plain,
+    "menu": Plain,
+    "refusing": Plain,
+    "stubborn": Plain,
     "building": Building,
     "hook": Hooked,
     "release": Failing,
@@ -266,7 +310,7 @@ def session_file(tmp_path: Path) -> Path:
 
 
 def start_cli(
-    session_file: Path, tmp_path: Path, creationflags: int = 0
+    session_file: Path, tmp_path: Path, *extra: str, creationflags: int = 0
 ) -> tuple[subprocess.Popen[str], list[str], threading.Thread]:
     """Start `redsun run --stop-on-stdin-close` on *session_file*, collecting its output lines."""
     child = subprocess.Popen(
@@ -276,6 +320,7 @@ def start_cli(
             kept_under(tmp_path) + CLI,
             str(tmp_path / "plugin"),
             str(session_file),
+            *extra,
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -339,15 +384,18 @@ def test_a_stop_requested_after_the_session_shut_down_does_nothing(
     assert "no interrupt" in done.stdout
 
 
-@pytest.mark.parametrize("case", ["plain", "prompt", "showing", "hook"])
+@pytest.mark.parametrize(
+    "case", ["plain", "prompt", "menu", "refusing", "showing", "hook"]
+)
 def test_a_requested_stop_closes_the_window_without_asking(
     case: str, tmp_path: Path
 ) -> None:
-    """Close a running session on request, past its unsaved changes, an open prompt and a refusing close hook, and on a request made while the window shows."""
+    """Close a running session on request, past its unsaved changes, an open prompt, menu or refusing dialog and a refusing close hook, and on a request made while the window shows."""
     done = run_script(LIBRARY, tmp_path, case)
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert "asked" not in done.stdout
+    assert "shut down under a nested loop" not in done.stdout
     assert "Traceback" not in done.stderr
 
 
@@ -360,6 +408,15 @@ def test_a_stop_swallowed_while_the_views_build_still_shuts_the_session_down(
     assert "Session shut down" in done.stdout, done.stdout + done.stderr
 
 
+def test_a_window_refusing_to_close_holds_the_stop_and_is_named_once(
+    tmp_path: Path,
+) -> None:
+    """Log once which window holds a requested stop when it refuses to close inside its own loop."""
+    done = run_script(LIBRARY, tmp_path, "stubborn")
+
+    assert done.stdout.count("refuses to close") == 1, done.stdout + done.stderr
+
+
 def test_a_release_that_raises_ends_the_run_with_shutdown_error(
     tmp_path: Path,
 ) -> None:
@@ -369,6 +426,8 @@ def test_a_release_that_raises_ends_the_run_with_shutdown_error(
     assert done.returncode == 1
     assert "ShutdownError" in done.stderr
     assert "the presenter could not let go" in done.stderr
+    logs = "".join(path.read_text(encoding="utf-8") for path in tmp_path.rglob("*.log"))
+    assert "the presenter could not let go" in logs
 
 
 @pytest.mark.parametrize(
@@ -379,7 +438,7 @@ def test_a_closed_stdin_stops_the_running_session(
 ) -> None:
     """Stop the running session once its stdin closes, not at the first line written to it, and stop its service."""
     (tmp_path / "go").touch()
-    child, lines, reader = start_cli(session_file, tmp_path, flags)
+    child, lines, reader = start_cli(session_file, tmp_path, creationflags=flags)
     wait_for(child, lines, lambda: "event loop running\n" in lines, "event loop")
     assert child.stdin is not None
     child.stdin.write("ignored\n")
@@ -393,6 +452,21 @@ def test_a_closed_stdin_stops_the_running_session(
 
     assert child.returncode == 0, "".join(lines)
     assert any("Service 'ioc' stopped with exit code 0" in line for line in lines)
+
+
+def test_a_read_error_on_stdin_stops_the_session_as_its_end_does(
+    launchable: None, session_file: Path, tmp_path: Path
+) -> None:
+    """Stop the session with exit 0 when reading standard input fails, as a reset socket does once the launcher is gone."""
+    (tmp_path / "go").touch()
+    child, lines, reader = start_cli(session_file, tmp_path, "read-error")
+    try:
+        child.wait(timeout=60)
+    finally:
+        child.kill()
+    reader.join(timeout=10)
+
+    assert child.returncode == 0, "".join(lines)
 
 
 def test_a_closed_stdin_stops_a_session_still_starting(

@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import threading
+from contextlib import suppress
 from importlib.resources import files
 from pathlib import Path  # noqa: TC003
 from typing import Annotated, Any
@@ -286,10 +287,20 @@ def stdin_is_pipe() -> bool:
     return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
 
 
-def stop_when_stdin_closes(session: Session, requested: threading.Event) -> None:
-    """Ask *session* to stop once standard input ends, dropping what it reads before."""
-    while os.read(0, 65536):
-        pass
+def stop_when_stdin_closes(
+    session: Session, started: threading.Event, requested: threading.Event
+) -> None:
+    """Ask *session* to stop once standard input ends or fails, dropping what it reads before.
+
+    The stop waits for *started*, which the thread starting this one sets.
+    """
+    # a read error means the program at the other end is gone, as an end does
+    with suppress(OSError):
+        while os.read(0, 65536):
+            pass
+    # an interrupt landing while the starting thread waits in Thread.start
+    # leaves its lock unlocked and surfaces as RuntimeError, not as itself
+    started.wait()
     requested.set()
     session.request_stop()
 
@@ -365,12 +376,14 @@ def run(
             )
             raise typer.Exit(1)
         if stop_on_stdin_close:
+            started = threading.Event()
             threading.Thread(
                 target=stop_when_stdin_closes,
-                args=(session, requested),
+                args=(session, started, requested),
                 name="stdin-stop",
                 daemon=True,
             ).start()
+            started.set()
         session.run()
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback

@@ -937,9 +937,10 @@ class Session(BuildableSession):
         """Register how to give something back, as the step takes it.
 
         `shutdown` runs the releases registered so far, so a build that
-        stopped halfway gives back only what it took.
+        stopped halfway gives back only what it took. A release that raises
+        is logged as it raises, while the session's log files are still open.
         """
-        self._releases.callback(release)
+        self._releases.callback(logged(release))
 
     def read_configuration(self) -> None:
         """Merge the sources, install the hooks, read the declarations, open the logs."""
@@ -2803,6 +2804,19 @@ def as_keys(given: str | Sequence[str] | None) -> tuple[str, ...]:
     if given is None:
         return ()
     return (given,) if isinstance(given, str) else tuple(given)
+
+
+def logged(release: Callable[[], None]) -> Callable[[], None]:
+    """Return *release*, logging what it raises before the error leaves it."""
+
+    def run() -> None:
+        try:
+            release()
+        except Exception:
+            logger.exception("A release raised while the session shut down")
+            raise
+
+    return run
 
 
 def shutdown_call(component: HasShutdown, name: str) -> Callable[[], None]:

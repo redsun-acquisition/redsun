@@ -58,12 +58,21 @@ from app_model.types import KeyBinding, KeyBindingRule, KeyCode, MenuRule, Toggl
 from platformdirs import user_documents_dir
 from psygnal import emit_queued
 from psygnal.qt import start_emitting_from_queue
-from qtpy.QtCore import QByteArray, QEvent, QMetaObject, QObject, QRect, QTimer
+from qtpy.QtCore import (
+    QByteArray,
+    QEvent,
+    QMetaObject,
+    QObject,
+    QRect,
+    QThread,
+    QTimer,
+)
 from qtpy.QtCore import Qt as QtNamespace
 from qtpy.QtGui import QAction, QKeySequence
 from qtpy.QtWidgets import (
     QApplication,
     QCheckBox,
+    QDialog,
     QDockWidget,
     QFileDialog,
     QMainWindow,
@@ -135,6 +144,9 @@ WINDOW_MENU: Final[str] = "redsun/window"
 
 The session adds it at the end of the menu bar unless the bar already shows it.
 """
+
+STOP_RETRY_MS: Final = 50
+"""Milliseconds a requested stop waits before it looks again at what kept it waiting."""
 
 __all__ = [
     "WINDOW_MENU",
@@ -1507,9 +1519,9 @@ class QtSession(DesktopSession[QMainWindow], Session):
         [`Session.request_stop`][redsun.Session.request_stop] does. From then
         on, the application quits from the GUI thread once the event loop
         runs, without the unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE`
-        hook. A modal window already open, such as that prompt, is closed
-        first, and its answer ignored. Only the first call of a build has an
-        effect.
+        hook. A dialog or a menu open in its own event loop, such as that
+        prompt, is closed first, and its answer ignored. Only the first call
+        of a build has an effect.
         """
         with self._stop_lock:
             if self._stop_timer is None:
@@ -1519,28 +1531,41 @@ class QtSession(DesktopSession[QMainWindow], Session):
                 queue_start(self._stop_timer)
 
     def _stop_now(self) -> None:
-        """Quit the application, closing first the modal window open, if any."""
+        """Quit the application once no nested event loop runs, closing what holds one."""
         if not self._is_built or self._stop_timer is None:
             return
-        modal = QApplication.activeModalWidget()
-        if modal is None:
+        thread = QThread.currentThread()
+        if thread is None or thread.loopLevel() == 1:
             self.app.quit()
             return
-        # Qt emits aboutToQuit from quit, so quitting under a modal window's
-        # own loop would shut the session down beneath it; once closed, its
-        # loop returns before the posted start runs this again
-        modal.close()
+        # Qt emits aboutToQuit from quit, so quitting inside a dialog's or a
+        # menu's own loop would shut the session down beneath it; once that
+        # loop returns, the posted start runs this again
+        widget = QApplication.activePopupWidget() or QApplication.activeModalWidget()
+        if isinstance(widget, QDialog):
+            widget.reject()
+        elif widget is None or not widget.close():
+            # a drag, or a loop only its owner ends: look again later, and
+            # name once the window that refuses
+            if widget is not None and self._stop_timer.interval() == 0:
+                logger.warning(
+                    "A requested stop waits for %s, which refuses to close",
+                    type(widget).__name__,
+                )
+            self._stop_timer.setInterval(STOP_RETRY_MS)
         queue_start(self._stop_timer)
 
     def run(self) -> NoReturn:
         """Build, show the window, and hand over to the event loop.
 
         An exception no slot caught is logged with its traceback, and the
-        window carries on. An interrupt, such as a stop requested while the
-        session builds, runs `shutdown` and leaves as `KeyboardInterrupt`.
+        window carries on.
 
         Raises
         ------
+        KeyboardInterrupt
+            If an interrupt, such as a stop requested while the session
+            builds, arrives before the event loop runs, once `shutdown` ran.
         ShutdownError
             If a release raised while the session shut down, once the event
             loop has returned.
