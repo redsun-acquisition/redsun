@@ -58,7 +58,7 @@ from app_model.types import KeyBinding, KeyBindingRule, KeyCode, MenuRule, Toggl
 from platformdirs import user_documents_dir
 from psygnal import emit_queued
 from psygnal.qt import start_emitting_from_queue
-from qtpy.QtCore import QByteArray, QEvent, QObject, QRect
+from qtpy.QtCore import QByteArray, QEvent, QMetaObject, QObject, QRect
 from qtpy.QtCore import Qt as QtNamespace
 from qtpy.QtGui import QAction, QKeySequence
 from qtpy.QtWidgets import (
@@ -77,7 +77,7 @@ from qtpy.QtWidgets import (
 )
 
 from redsun.aio import run_coro
-from redsun.errors import ConfigurationInUse, HookError
+from redsun.errors import ConfigurationInUse, HookError, ShutdownError
 from redsun.view import Column, Placement, Row, Tabs, WindowLayout
 
 from .._hooks import (
@@ -450,6 +450,7 @@ class QtSession(DesktopSession[QMainWindow], Session):
         "_command_tasks",
         "_conditional_actions",
         "_default_state",
+        "_loop_running",
         "_main_window",
         "_model",
         "_qt_app",
@@ -515,6 +516,7 @@ class QtSession(DesktopSession[QMainWindow], Session):
         self._model: Application | None = None
         self._qt_app: QApplication | None = None
         self._window_widgets: set[QWidget] = set()
+        self._loop_running = False
 
     @property
     def main_window(self) -> QModelMainWindow:
@@ -1267,8 +1269,11 @@ class QtSession(DesktopSession[QMainWindow], Session):
         Without such a hook, a session that no component asks to be written
         differently from closes without a word, and so does one whose user has
         ticked "don't ask again". Otherwise the prompt offers Save, Discard and
-        Cancel.
+        Cancel. A session asked to stop with `request_stop` closes without
+        asking anyone, since nobody may be there to answer.
         """
+        if self._stop_requested:
+            return True
         confirmers = self.hooks[QtHook.CONFIRM_CLOSE]
         if confirmers and isinstance(confirmers[0], ConfirmsClose):
             try:
@@ -1299,6 +1304,9 @@ class QtSession(DesktopSession[QMainWindow], Session):
         prompt.setCheckBox(again)
 
         answer = prompt.exec()
+        # a stop requested while the prompt was open dismissed it
+        if self._stop_requested:
+            return True
         if again.isChecked():
             self.settings.set(ASK_ON_CLOSE, False)
         if answer == QMessageBox.StandardButton.Cancel:
@@ -1492,24 +1500,81 @@ class QtSession(DesktopSession[QMainWindow], Session):
             fit_layout(self.main_window, self._shown_layout)
             self._sized = True
 
+    def request_stop(self) -> None:
+        """Ask the session to stop, from any thread.
+
+        Before the event loop runs, this raises `SIGINT` in the main thread,
+        as [`Session.request_stop`][redsun.Session.request_stop] does. Once
+        the loop runs, the application quits from the GUI thread, without the
+        unsaved-changes prompt or a `QtHook.CONFIRM_CLOSE` hook. A prompt
+        already open is dismissed and its answer ignored. Only the first call
+        of a build has an effect.
+        """
+        with self._stop_lock:
+            if not self._loop_running:
+                super().request_stop()
+            elif not self._stop_requested:
+                self._stop_requested = True
+                QMetaObject.invokeMethod(
+                    self.app, "quit", QtNamespace.ConnectionType.QueuedConnection
+                )
+
     def run(self) -> NoReturn:
         """Build, show the window, and hand over to the event loop.
 
         An exception no slot caught is logged with its traceback, and the
-        window carries on.
+        window carries on. An interrupt, such as a stop requested before the
+        event loop runs, runs `shutdown` and leaves as `KeyboardInterrupt`.
+
+        Raises
+        ------
+        ShutdownError
+            If a release raised while the session shut down, once the event
+            loop has returned.
         """
         # without a hook of its own, the Qt binding ends the process on an
         # exception raised from a slot, and prints nothing
+        previous_hook = sys.excepthook
         sys.excepthook = log_unhandled
         self.build()
-        # here rather than in build: a session built for a test never shows
-        # its window, and that geometry means nothing
-        self.on_release(self.save_layout)
-        self.app.aboutToQuit.connect(self.shutdown)
-        # at 0 ms the timer fires on every pass and the idle loop never sleeps
-        start_emitting_from_queue(16)
-        self.show()
-        sys.exit(self.app.exec())
+        failures: list[Exception] = []
+
+        def shut_down() -> None:
+            # once: quitting and then losing the last window quits twice, and
+            # Qt emits aboutToQuit again while the first shutdown delivers
+            # the events its releases posted
+            self.app.aboutToQuit.disconnect(shut_down)
+            try:
+                self.shutdown()
+            except Exception as e:  # noqa: BLE001 - raised once the loop returns
+                failures.append(e)
+
+        try:
+            # here rather than in build: a session built for a test never shows
+            # its window, and that geometry means nothing
+            self.on_release(self.save_layout)
+            self.app.aboutToQuit.connect(shut_down)
+            # at 0 ms the timer fires on every pass and the idle loop never sleeps
+            start_emitting_from_queue(16)
+            self.show()
+            # inside the try: a request that took the lock first raised
+            # SIGINT, which surfaces here, before the loop starts
+            with self._stop_lock:
+                self._loop_running = True
+        except BaseException:
+            self.shutdown()
+            raise
+        code = self.app.exec()
+        with self._stop_lock:
+            self._loop_running = False
+            self._stop_requested = True
+        # no slot runs any more, and an error leaving run belongs on stderr
+        sys.excepthook = previous_hook
+        if failures:
+            raise ShutdownError(
+                "a release raised while the session shut down"
+            ) from failures[0]
+        sys.exit(code)
 
 
 def log_unhandled(
@@ -1539,7 +1604,9 @@ class CloseGuard(QObject):
         if session is not None and not session._confirm_close():
             event.ignore()
             return True
-        return super().eventFilter(obj, event)
+        # not the base method: a stop requested while the close prompt was
+        # open shuts the session down before the prompt returns, deleting obj
+        return False
 
 
 def encoded(state: QByteArray) -> str:

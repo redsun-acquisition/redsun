@@ -29,6 +29,7 @@ from redsun.errors import (
     HookError,
     PluginError,
     RegistrationError,
+    ShutdownError,
 )
 from redsun.injection import (
     DevicesOf,
@@ -145,6 +146,7 @@ __all__ = [
     "SessionConfig",
     "Settings",
     "Shortcut",
+    "ShutdownError",
     "Tabs",
     "WindowLayout",
     "WiringError",

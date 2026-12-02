@@ -55,6 +55,74 @@ except KeyboardInterrupt:
     print("interrupted", flush=True)
 """
 
+LIBRARY = """
+import sys
+import threading
+
+from qtpy.QtCore import QTimer
+
+from redsun import AsHook, AsPresenter
+from redsun.qt import QtSession
+
+CASE = sys.argv[1]
+
+
+class Tunable:
+    def __init__(self, name: str, *, step: float = 1.0) -> None:
+        self.name = name
+        self.step = step
+
+    def serialize(self) -> dict[str, float]:
+        return {"step": self.step}
+
+
+class Refuses:
+    def confirm_close(self) -> bool:
+        print("asked", flush=True)
+        return False
+
+
+class Fails:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def shutdown(self) -> None:
+        raise OSError("the presenter could not let go")
+
+
+class Plain(QtSession):
+    config = {"session": "stopped"}
+
+    tunable: AsPresenter[Tunable]
+
+    def show(self) -> None:
+        super().show()
+        QTimer.singleShot(0, self.after_start)
+
+    def after_start(self) -> None:
+        self.tunable.step = 9.0
+        if CASE == "prompt":
+            threading.Timer(0.5, self.request_stop).start()
+            self.main_window.close()
+        else:
+            threading.Thread(target=self.request_twice, daemon=True).start()
+
+    def request_twice(self) -> None:
+        self.request_stop()
+        self.request_stop()
+
+
+class Hooked(Plain):
+    confirm_close: AsHook[Refuses]
+
+
+class Failing(Plain):
+    fails: AsPresenter[Fails]
+
+
+{"plain": Plain, "prompt": Plain, "hook": Hooked, "release": Failing}[CASE]().run()
+"""
+
 
 def run_script(
     script: str, tmp_path: Path, *args: str
@@ -78,3 +146,26 @@ def test_a_stop_during_the_service_start_stops_the_service(
     assert done.returncode == 0, done.stdout + done.stderr
     assert "interrupted" in done.stdout
     assert "Service 'stand_in' stopped with exit code 0" in done.stdout
+
+
+@pytest.mark.parametrize("case", ["plain", "prompt", "hook"])
+def test_a_requested_stop_closes_the_window_without_asking(
+    case: str, tmp_path: Path
+) -> None:
+    """Close a running session on request, past its unsaved changes, an open prompt and a refusing close hook."""
+    done = run_script(LIBRARY, tmp_path, case)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "asked" not in done.stdout
+    assert "Traceback" not in done.stderr
+
+
+def test_a_release_that_raises_ends_the_run_with_shutdown_error(
+    tmp_path: Path,
+) -> None:
+    """Raise `ShutdownError` from the release's error once the loop ends, so the process exits 1."""
+    done = run_script(LIBRARY, tmp_path, "release")
+
+    assert done.returncode == 1
+    assert "ShutdownError" in done.stderr
+    assert "the presenter could not let go" in done.stderr
