@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import subprocess
 import sys
 from importlib.metadata import EntryPoint
@@ -362,6 +364,21 @@ def test_run_refuses_a_session_it_cannot_start(
 
     assert done.exit_code == 1
     assert reason in done.output
+
+
+def test_run_takes_a_socket_on_its_standard_input_as_a_pipe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Accept a socket on standard input for the option, which a launcher built on libuv gives."""
+    fstat = os.fstat
+    socket = os.stat_result((stat.S_IFSOCK | 0o600, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    monkeypatch.setattr(os, "fstat", lambda fd: socket if fd == 0 else fstat(fd))
+
+    done = runner.invoke(
+        app, ["run", "--stop-on-stdin-close", str(tmp_path / "missing.yaml")], env=WIDE
+    )
+
+    assert "could not start" in done.output
 
 
 @pytest.mark.qt

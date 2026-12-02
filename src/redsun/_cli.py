@@ -278,11 +278,12 @@ def print_describe(report: DescribeReport) -> None:
 
 
 def stdin_is_pipe() -> bool:
-    """Return whether this process reads its standard input from a pipe."""
+    """Return whether this process reads its standard input from a pipe or a socket."""
     try:
-        return stat.S_ISFIFO(os.fstat(0).st_mode)
+        mode = os.fstat(0).st_mode
     except OSError:
         return False
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
 
 
 def stop_when_stdin_closes(session: Session, requested: threading.Event) -> None:
@@ -329,9 +330,10 @@ def run(
             "--stop-on-stdin-close",
             help=(
                 "Shut the session down when standard input, which must be a "
-                "pipe, closes. A stop takes up to the stop_timeout of each "
-                "service the session launched, 10 s per step by default, plus "
-                "5 s for each component's shutdown."
+                "pipe or a socket, closes. A stop during the service start "
+                "waits for it, up to each service's startup_timeout (15 s by "
+                "default), then takes up to the stop_timeout of each service "
+                "(10 s per step by default) plus each component's shutdown."
             ),
         ),
     ] = False,
@@ -339,9 +341,9 @@ def run(
     """Run the session the files describe, with the frontend they name."""
     if stop_on_stdin_close and not stdin_is_pipe():
         typer.echo(
-            "--stop-on-stdin-close needs standard input to be a pipe from the "
-            "program that starts the session; it is a terminal, a file, the "
-            "null device or missing.",
+            "--stop-on-stdin-close needs standard input to be a pipe or a "
+            "socket from the program that starts the session; it is a "
+            "terminal, a file, the null device or missing.",
             err=True,
         )
         raise typer.Exit(1)

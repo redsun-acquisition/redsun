@@ -246,16 +246,18 @@ skips the unsaved-changes prompt and the `confirm_close`
 [hook](../explanation/glossary.md#hook). A stop that arrives while the session
 is still building gives back what the finished steps took.
 
-Standard input has to be a pipe from that program. The command refuses a
-terminal, a file, the null device or a missing standard input at once and
-exits with 1, so a launcher's mistake doesn't look like a session that
-vanished. Whatever the program writes before closing the pipe is read and
+Standard input has to be a pipe or a socket from that program. The command
+refuses a terminal, a file, the null device or a missing standard input at
+once and exits with 1, so a launcher's mistake doesn't look like a session
+that vanished. Whatever the program writes before closing it is read and
 dropped.
 
-A stop takes up to the `stop_timeout` of each service the session launched,
-10 seconds per step by default, plus 5 seconds for each component's
-`shutdown`, so a launcher waits at least that long before it kills the
-process.
+A stop that arrives while the services start first waits for the starts
+under way, up to each service's `startup_timeout`, 15 seconds by default.
+After that it takes up to the `stop_timeout` of each service the session
+launched, 10 seconds per step by default, plus each component's `shutdown`:
+at most 5 seconds for an async one, and as long as it runs for a plain one.
+A launcher that kills the process sooner skips what is left of the shutdown.
 
 ## Reports
 
@@ -403,6 +405,6 @@ JSON Schema 2020-12.
 | Code | When |
 | --- | --- |
 | 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of the session run was closed, or the session run stopped because its standard input closed |
-| 1 | the example or the session run could not start, the files name no frontend, standard input is not a pipe with `--stop-on-stdin-close`, a release raised while the session shut down, or a description or a check found a problem or something that failed |
+| 1 | the example or the session run could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, a release raised while the session shut down, or a description or a check found a problem or something that failed |
 | 2 | an option or a style the command does not know |
 | 130 | Ctrl+C interrupted the command |
