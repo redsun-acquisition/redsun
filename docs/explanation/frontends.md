@@ -127,7 +127,7 @@ declaration and lays out no window, and it refuses the session file sections
 that act on a window. Because one process runs one frontend, an application
 offering both a window and a web API declares its components in one class and
 builds each frontend's session on top of it.
-[ADR 42](decisions/0042-presenters-publish-a-remote-api.md) says why the API
+[ADR 44](decisions/0044-presenters-publish-a-remote-api.md) says why the API
 is made of presenters, and
 [How to serve a session over the web](../how-to/serve-a-session-over-the-web.md)
 shows how to write one.
