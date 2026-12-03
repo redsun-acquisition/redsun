@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from redsun import DesktopSession, Session, __version__
+from redsun import DesktopSession, Session, WebSession, __version__
 from redsun.errors import BuildError, HookError
 
 from ._check import check_report
@@ -365,7 +365,7 @@ def run(arguments: CommandArguments) -> int:
             profile=arguments.profile,
             profile_dir=arguments.profile_dir,
         )
-        if not isinstance(session, DesktopSession):
+        if not isinstance(session, DesktopSession | WebSession):
             print(
                 "The session names no frontend, so it has nothing to show. Name "
                 f"one with the 'frontend' key: {', '.join(sorted(frontends()))}.",
@@ -381,6 +381,8 @@ def run(arguments: CommandArguments) -> int:
                 daemon=True,
             ).start()
             started.set()
+        if isinstance(session, WebSession):
+            session.serve()
         session.run()
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback

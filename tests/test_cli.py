@@ -424,6 +424,29 @@ def test_run_starts_the_session_the_files_describe(
     assert config["devices"]["stage"]["axis"] == "Y"  # type: ignore[index]
 
 
+def test_run_serves_the_web_session_the_files_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Serve the session when the files name a web frontend."""
+    session = tmp_path / "session.yaml"
+    session.write_text("session: s\nfrontend: fastapi\n")
+    served: list[type] = []
+
+    def record(web: FastAPISession) -> None:
+        served.append(type(web))
+        # as the real `serve` ends once the server stops
+        raise SystemExit(0)
+
+    monkeypatch.setattr(FastAPISession, "serve", record)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["run", str(session)])
+
+    assert exited.value.code == 0
+    [cls] = served
+    assert issubclass(cls, FastAPISession)
+
+
 @pytest.mark.parametrize(
     ("content", "reason"),
     [
