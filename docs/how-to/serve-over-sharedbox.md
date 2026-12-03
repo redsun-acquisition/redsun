@@ -56,8 +56,9 @@ Then serve it with [`serve_controller`][redsun.services.serve_controller] and a
   [prefix](../explanation/glossary.md#prefix) the session gave the process, and
   stops when the session asks. Run alone, the service has no session, so it
   passes `MYAPP:DET` instead.
-- Once the boxes exist, it prints the `ready` text the declaration gives, so
-  the session never connects a device before the service serves.
+- Once the controller has connected and the boxes hold its values and answer
+  requests, `serve_controller` prints the `ready` text the declaration gives,
+  so the session never connects a device before the service serves.
 - [`configure_logging`][redsun.services.configure_logging] sends the records
   of `fastcs` to the session, as on the other transports.
 
@@ -83,7 +84,10 @@ then checks the ones you declared, so `connect` fails with the name of a
 declared child the service doesn't serve, or one whose type differs from what
 the service serves. A `fastcs` `ControllerVector`, a numbered list of
 sub-controllers, becomes an `ophyd-async` `DeviceVector`, its numbered list of
-sub-devices. A `fastcs` command becomes a `TriggerableCommand`.
+sub-devices. A `fastcs` command becomes a `TriggerableCommand`. A served
+name that would hide something the device already has, such as a method
+named `set_name`, fails `connect` with both names, so rename it in the
+service or [read that part by key](#read-a-part-by-key).
 
 The values of a declared enum must be the names of the members of the `fastcs`
 enum, because the index lists only those names.
@@ -92,7 +96,19 @@ A signal's `describe()` carries what the service served for its attribute:
 the units, precision and limits of a number, the choices of an enum, and the
 text given to the attribute's `description=`, under the key `description`.
 That text is how a view can say what a setting does, so give it to the
-attributes a person will edit.
+attributes a person will edit. To give an attribute a name for a view to
+show as well, declare it with
+[`LabelledAttrRW`][redsun.services.sharedbox.LabelledAttrRW], or its read-only
+and write-only siblings `LabelledAttrR` and `LabelledAttrW`, and the label
+reaches the data key under the key `label`:
+
+```{.python}
+self.exposure = LabelledAttrRW(
+    Float(units="ms"),
+    label="Exposure",
+    description="How long each frame collects light.",
+)
+```
 
 One service can also back several devices, each taking a part of it, such as
 a flyer that runs a scan and a detector that records it. Give each of them
@@ -100,9 +116,10 @@ a flyer that runs a scan and a detector that records it. Give each of them
 only the signals, commands and children the device declares, and attaches
 only the boxes of those children. A declared
 child follows the same rule, while a declared `DeviceVector` takes every
-entry the service serves. A declared name the service lacks still fails
-`connect`, and two devices that declare the same attribute both read and
-write it.
+entry the service serves, and so do the maps of the
+[next section](#read-a-part-by-key). A declared name the service lacks still
+fails `connect`, and two devices that declare the same attribute both read
+and write it.
 
 !!! warning "A read after shutdown raises"
 
@@ -123,6 +140,130 @@ write it.
     service has stopped, read one of its signals now and then, catch
     `ServiceExitedError`, and connect the device again once the service is
     back.
+
+## Read a part by key
+
+Some parts of a service change from one setup to the next, such as a board
+with more lasers or a detector with a new setting. A device can take such a
+part whole, under the names the service gives, and you read each entry by
+key, so the service can add an entry without the device changing.
+
+A plain `DeviceMap[SignalRW[bool]]` does this for a part made of attributes
+of one kind: it takes one signal per attribute of its sub-controller, keyed
+by the attribute's name. An attribute the map cannot hold, such as a
+read-only one in a map of `SignalRW`, fails `connect` with its name.
+
+A [`BoxDeviceMap`][redsun.device.sharedbox.BoxDeviceMap] takes attributes,
+commands and sub-controllers alike, and a
+[`BoxDeviceVector`][redsun.device.sharedbox.BoxDeviceVector] takes the
+numbered sub-controllers of a `fastcs` `ControllerVector`, keyed by number.
+Both take every entry of their part even when the connector has
+`declared_only=True`. That setting still applies inside each entry and to the
+vector's own attributes, so they keep only the members you declare:
+
+```{.python}
+from typing import Annotated
+
+from ophyd_async.core import Device, SignalR, SignalRW, StandardReadable
+from ophyd_async.core import StandardReadableFormat as Format
+
+from redsun.device.sharedbox import (
+    BoxDeviceConnector,
+    BoxDeviceMap,
+    BoxDeviceVector,
+)
+
+
+class MyAxis(Device):
+    position: SignalRW[float]
+
+
+class Laser(Device):
+    enable: SignalRW[bool]
+
+
+class Lasers(BoxDeviceVector[Laser]):
+    off_after_run: SignalRW[bool]
+
+
+class Flyer(StandardReadable):
+    exposure: SignalRW[float]
+    axes: Annotated[BoxDeviceMap[MyAxis], Format.CHILD]
+    counters: BoxDeviceMap[SignalR[int]]
+    detector: Annotated[BoxDeviceMap[Device], Format.CHILD]
+    lasers: Annotated[Lasers, Format.CHILD]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+```
+
+Once the flyer connects, `flyer.axes["x"]` is the `MyAxis` the service
+serves as `x`, and you read its `position` by attribute because `MyAxis`
+declares it. `flyer.counters["pixel"]` is a `SignalR[int]`, and
+`flyer.lasers[1].enable` is the switch of the first laser. `flyer.lasers.off_after_run`
+is an attribute too, because `Lasers` declares it on the vector itself.
+
+The type in brackets decides what each served name in a map becomes. A
+vector's entries are its numbered sub-controllers, so only the last column
+applies to them. The vector's own attributes and commands are filled as on
+any device, and a sub-controller without a number fails `connect`:
+
+| Entry type | An attribute | A command | A sub-controller |
+| --- | --- | --- | --- |
+| `Device` | a `SignalR`, `SignalW` or `SignalRW`, by its access | a `TriggerableCommand` | a `BoxDeviceMap[Device]`, or a `BoxDeviceVector` of them when its children are all numbered |
+| a signal type, such as `SignalR[int]` | that signal, if its access and value type match | refused | refused |
+| `TriggerableCommand` | refused | a `TriggerableCommand` | refused |
+| a device class, such as `MyAxis` | refused | refused | a `MyAxis`, filled like a declared child |
+
+A refused entry fails `connect` with a `TypeError` naming the entry and the
+map. A map takes one entry type, so a union such as
+`BoxDeviceMap[SignalR[int] | SignalRW[float]]` is refused when the parent is
+created; give `Device` to take any kind.
+
+Below a `BoxDeviceMap[Device]` you read every entry by key and never by
+attribute, at every level: `flyer.detector["gain"]` is the gain, while
+`flyer.detector.gain` raises `AttributeError`. That way a served name can't
+hide one of the map's own methods, such as `values`. A type checker sees
+such an entry as a `Device`, because the service decides its kind when the
+device connects, so narrow it before you use it:
+
+```{.python}
+gain = flyer.detector["gain"]
+if isinstance(gain, SignalRW):
+    await gain.set(4)
+```
+
+A map or vector declared with `Format.CHILD` (the `ophyd-async` format that
+puts a child's settings in its parent's `read_configuration()`) adds the
+reading of every readable signal below it, at every level. `axes`,
+`detector` and `lasers` above are declared that way, so
+`flyer.read_configuration()` holds readings such as `flyer-axes-x-position`
+and `flyer-detector-gain`, while `counters` adds nothing. Write-only signals
+and commands are left out.
+
+In a [mocked session](../explanation/glossary.md#mocked-session) a map stays
+empty, because there is no service to list its entries, and a
+`BoxDeviceVector` gets the entries 1 and 2, as any `DeviceVector` connected
+through a `BoxDeviceConnector` does.
+
+A child declared as [`AllServed`][redsun.device.sharedbox.AllServed] reaches
+everything below it by attribute instead. It is deprecated: it warns with a
+`DeprecationWarning` when it is created, and 0.19.0 removes it, so declare a
+`BoxDeviceMap[Device]` in its place:
+
+```{.python}
+# deprecated
+detector: AllServed
+await flyer.detector.gain.set(4)
+
+# now
+detector: BoxDeviceMap[Device]
+gain = flyer.detector["gain"]
+if isinstance(gain, SignalRW):
+    await gain.set(4)
+```
 
 ## Declare it
 

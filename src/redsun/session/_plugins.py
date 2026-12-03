@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from redsun.errors import HookError, PluginError
 
-from .._manifest import OWN_PLUGIN, PluginManifest, discover, import_class
+from .._manifest import OWN_PLUGIN, discover, import_class
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from .._config import ComponentEntry
+    from .._manifest import ListedClass, PluginManifest
 
 __all__ = [
     "installed",
@@ -98,7 +99,7 @@ def service_entry(entry: ComponentEntry) -> dict[str, Any]:
         return own
     services = manifest(entry.plugin_name).services
     listed = listed_item(services, entry.plugin_name, entry.plugin_id, "services")
-    return {**listed.model_dump(exclude_none=True), **own}
+    return {**listed.model_dump(exclude_none=True, exclude={"description"}), **own}
 
 
 @cache
@@ -139,8 +140,24 @@ def class_path(plugin_name: str, plugin_id: str, group: str) -> str:
     PluginError
         If the plugin is not installed, or its manifest has no such entry.
     """
-    paths: dict[str, str] = getattr(manifest(plugin_name), group)
-    return listed_item(paths, plugin_name, plugin_id, group)
+    entries: dict[str, ListedClass] = getattr(manifest(plugin_name), group)
+    return listed_item(entries, plugin_name, plugin_id, group).class_path
+
+
+def listed_title(plugin_name: str | None, plugin_id: str | None) -> str | None:
+    """Return the title a configuration entry's manifest gives its view, if any.
+
+    An entry naming no plugin has no manifest entry and yields `None`.
+
+    Raises
+    ------
+    PluginError
+        If the plugin is not installed, or its manifest lists no such view.
+    """
+    if plugin_name is None or plugin_id is None:
+        return None
+    views = manifest(plugin_name).views
+    return listed_item(views, plugin_name, plugin_id, "views").title
 
 
 def class_path_of(name: str) -> str:
@@ -160,7 +177,7 @@ def class_path_of(name: str) -> str:
     if name not in hooks:
         known = ", ".join(sorted(hooks)) or "none"
         raise HookError(f"unknown hook provider {name!r}; built-in names: {known}")
-    return hooks[name]
+    return hooks[name].class_path
 
 
 def listed_item(

@@ -4,32 +4,10 @@ icon: lucide/arrow-right-left
 
 # How to migrate from 0.18
 
-Release 0.19 makes the example session a subcommand of `redsun`, where 0.18
-had an option for it, and refuses an `async` slot on a Qt view. This page
-gives the changes your scripts, your notes or your code may need. The
+Release 0.19 removes a device class that 0.18.5 deprecated, and refuses an
+`async` slot on a Qt view. This page gives the changes your code may need. The
 [changelog](../reference/changelog.md) lists everything else the release
 changed.
-
-## The example is a subcommand
-
-The [`redsun` command](../reference/command-line.md) now takes a subcommand
-that says what it should do, and opening the example session is the first of
-them. The option `--example` is gone, so write
-`example` in its place, with the [style](choose-a-style.md) after it as
-before:
-
-```bash
-# 0.18
-redsun --example
-redsun --example napari
-
-# now
-redsun example
-redsun example napari
-```
-
-`redsun --version` is unchanged, and `redsun` with nothing after it still
-prints the help, which now lists the subcommands.
 
 ## A Qt view's slot is a plain `def`
 
@@ -58,3 +36,22 @@ class MyView(QWidget):
 A frontend decides whether its views may have `async` slots through
 [`Frontend.async_view_slots`][redsun.Frontend.async_view_slots], and no
 frontend `redsun` ships sets it.
+
+## Deprecated
+
+`redsun` 0.18.5 deprecates `AllServed` from `redsun.device.sharedbox`, and
+0.19.0 removes it. Declare a `BoxDeviceMap[Device]` in its place and
+[read each part by key](serve-over-sharedbox.md#read-a-part-by-key). To the
+type checker each entry is a `Device`, so narrow it before you write to it:
+
+```python
+# 0.18
+detector: AllServed
+await stage.detector.gain.set(4)
+
+# now
+detector: BoxDeviceMap[Device]
+gain = stage.detector["gain"]
+if isinstance(gain, SignalRW):
+    await gain.set(4)
+```

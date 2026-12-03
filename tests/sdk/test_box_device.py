@@ -4,33 +4,45 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from uuid import uuid4
 
 import numpy as np
 import pytest
 import pytest_asyncio
 from fastcs.control_system import FastCS
+from mock_pkg.board_controller import BoardController
 from mock_pkg.box_controller import (
     BoxController,
     IntExposureController,
     NamedController,
     TextController,
 )
+from mock_pkg.map_controller import ClashController, MapController
 from ophyd_async.core import (
     Device,
+    DeviceMap,
     DeviceVector,
+    NotConnectedError,
     SignalR,
     SignalRW,
+    SignalW,
+    SoftSignalBackend,
+    StandardReadable,
     StrictEnum,
     TriggerableCommand,
     observe_value,
+    soft_signal_rw,
 )
+from ophyd_async.core import StandardReadableFormat as Format
 from sharedbox import BoxClosedError, RequestError, SegmentStatus
 
 from redsun.device import sharedbox as box_device
 from redsun.device.sharedbox import (
+    AllServed,
     BoxDeviceConnector,
+    BoxDeviceMap,
+    BoxDeviceVector,
     BoxPutError,
     ServiceExitedError,
     stream_name,
@@ -135,6 +147,160 @@ class Mover(Device):
         )
 
 
+class Spare(Device):
+    gain: SignalRW[int]
+
+
+class Board(Device):
+    exposure: SignalRW[float]
+    lasers: DeviceMap[SignalRW[bool]]
+    detector: AllServed
+    spare: Spare
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class MixedMap(Device):
+    detector: DeviceMap[SignalRW[int]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class LaserBlock(Device):
+    enable: SignalRW[bool]
+
+
+class Lasers(BoxDeviceVector[LaserBlock]):
+    off_after_run: SignalRW[bool]
+
+
+class SoftLaser(Device):
+    """A laser with a soft `enable`, for tests without a service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.enable = soft_signal_rw(bool)
+        super().__init__(name=name)
+
+
+class SoftLasers(BoxDeviceVector[SoftLaser]):
+    """Lasers with a soft `off_after_run`, for tests without a service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.off_after_run = soft_signal_rw(bool)
+        super().__init__(name=name)
+
+
+class MapParent(StandardReadable):
+    """A parent registering a map as a child, with no service."""
+
+    def __init__(self, name: str = "") -> None:
+        self.detector = BoxDeviceMap[Device]()
+        super().__init__(name=name)
+        self.add_readables([self.detector], Format.CHILD)
+
+
+class LaserHolder(Device):
+    lasers: Lasers
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class MapAxis(Device):
+    position: SignalRW[float]
+
+
+class ReservedName(Device):
+    name_: SignalRW[int]
+
+    def __init__(
+        self, prefix: str, name: str = "", *, declared_only: bool = False
+    ) -> None:
+        super().__init__(
+            name=name,
+            connector=BoxDeviceConnector(prefix, declared_only=declared_only),
+        )
+
+
+class Clashing(Device):
+    exposure: SignalRW[float]
+
+    def __init__(
+        self, prefix: str, name: str = "", *, declared_only: bool = False
+    ) -> None:
+        super().__init__(
+            name=name,
+            connector=BoxDeviceConnector(prefix, declared_only=declared_only),
+        )
+
+
+class ClashingPart(Device):
+    part: AllServed
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class UnionMap(Device):
+    detector: BoxDeviceMap[SignalR[int] | SignalRW[float]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(name=name, connector=BoxDeviceConnector(prefix))
+
+
+class UnionVector(Device):
+    lasers: BoxDeviceVector[LaserBlock | MapAxis]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(name=name, connector=BoxDeviceConnector(prefix))
+
+
+class MapBoard(StandardReadable):
+    exposure: SignalRW[float]
+    axes: Annotated[BoxDeviceMap[MapAxis], Format.CHILD]
+    counters: BoxDeviceMap[SignalR[int]]
+    detector: Annotated[BoxDeviceMap[Device], Format.CHILD]
+    actions: BoxDeviceMap[TriggerableCommand]
+    empty: BoxDeviceMap[Device]
+    lasers: Annotated[Lasers, Format.CHILD]
+
+    def __init__(
+        self, prefix: str, name: str = "", *, declared_only: bool = True
+    ) -> None:
+        super().__init__(
+            name=name,
+            connector=BoxDeviceConnector(prefix, declared_only=declared_only),
+        )
+
+
+class WrongMap(Device):
+    detector: BoxDeviceMap[SignalR[int]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
+class FloatCounters(Device):
+    counters: BoxDeviceMap[SignalR[float]]
+
+    def __init__(self, prefix: str, name: str = "") -> None:
+        super().__init__(
+            name=name, connector=BoxDeviceConnector(prefix, declared_only=True)
+        )
+
+
 @pytest_asyncio.fixture
 async def served() -> AsyncGenerator[tuple[BoxController, str], None]:
     prefix = f"T{uuid4().hex[:8]}"
@@ -172,6 +338,63 @@ async def detector(
     yield device
     for box in device._connector._boxes.values():  # type: ignore[attr-defined]
         box.close()
+
+
+@pytest_asyncio.fixture
+async def board_served() -> AsyncGenerator[tuple[BoardController, str], None]:
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = BoardController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    yield controller, prefix
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest_asyncio.fixture
+async def board(
+    board_served: tuple[BoardController, str],
+) -> AsyncGenerator[Board, None]:
+    with pytest.warns(DeprecationWarning):
+        device = Board(board_served[1], name="board")
+    await device.connect(timeout=5)
+    yield device
+    device._connector.close()  # type: ignore[attr-defined]
+
+
+@pytest_asyncio.fixture
+async def map_served() -> AsyncGenerator[tuple[MapController, str], None]:
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = MapController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    yield controller, prefix
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest_asyncio.fixture
+async def clash_served() -> AsyncGenerator[str, None]:
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = ClashController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    yield prefix
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest_asyncio.fixture
+async def map_board(
+    map_served: tuple[MapController, str],
+) -> AsyncGenerator[MapBoard, None]:
+    device = MapBoard(map_served[1], name="board")
+    await device.connect(timeout=5)
+    yield device
+    device._connector.close()  # type: ignore[attr-defined]
 
 
 async def test_a_device_is_filled_from_the_index(detector: MyDetector) -> None:
@@ -570,6 +793,16 @@ async def test_describe_carries_the_served_description_only_when_given(
     assert "description" not in mode
 
 
+async def test_describe_carries_the_served_label_only_when_given(
+    board: Board,
+) -> None:
+    """Put the label the service served in the data key, and no key when it served none."""
+    exposure = (await board.exposure.describe())["board-exposure"]
+    gain = (await board.spare.gain.describe())["board-spare-gain"]
+    assert exposure.get("label") == "Exposure"
+    assert "label" not in gain
+
+
 @pytest.mark.parametrize("declared_only", [False, True])
 async def test_a_declared_child_missing_from_the_index_fails_connect(
     served: tuple[BoxController, str], declared_only: bool
@@ -763,3 +996,383 @@ async def test_a_connect_without_a_service_times_out() -> None:
 def test_stream_name_joins_prefix_and_part() -> None:
     """Join the prefix and the part with a colon."""
     assert stream_name("MYAPP:DET:", "frames") == "MYAPP:DET:frames"
+
+
+async def test_a_declared_map_takes_every_attribute_of_its_controller(
+    board_served: tuple[BoardController, str], board: Board
+) -> None:
+    """Fill a declared map with one entry per served attribute, and write through one."""
+    controller, _ = board_served
+    assert sorted(board.lasers.keys()) == ["blue", "red"]
+    await board.lasers["red"].set(True)
+    assert controller.lasers.red.get() is True
+
+
+async def test_a_map_refuses_an_attribute_of_another_signal_type(
+    board_served: tuple[BoardController, str],
+) -> None:
+    """Fail connect, naming the read-only attribute a map of writable signals cannot hold."""
+    device = MixedMap(board_served[1], name="bad")
+    with pytest.raises(NotConnectedError, match="count"):
+        await device.connect(timeout=5)
+
+
+async def test_a_child_that_takes_all_served_gets_its_whole_subtree(
+    board_served: tuple[BoardController, str], board: Board
+) -> None:
+    """Fill an `AllServed` child with everything below it, and a sibling with what it declares."""
+    controller, _ = board_served
+    detector: Any = board.detector
+    assert isinstance(detector.gain, SignalRW)
+    assert await detector.count.get_value() == 3
+    await detector.region.width.set(16)
+    assert controller.detector.region.width.get() == 16
+    assert [name for name, _ in board.spare.children()] == ["gain"]
+
+
+async def test_a_map_and_an_all_served_child_connect_empty_in_mock_mode() -> None:
+    """Connect a device declaring a map and an `AllServed` child without a service."""
+    with pytest.warns(DeprecationWarning):
+        device = Board("absent", name="board")
+    await device.connect(mock=True)
+    assert dict(device.lasers) == {}
+    assert list(device.detector.children()) == []
+
+
+async def test_a_map_reports_every_readable_signal_below_it() -> None:
+    """Report the readable entries of a map and of a map inside it, and no write-only one."""
+    detector = BoxDeviceMap[Device]()
+    detector["gain"] = soft_signal_rw(int, 4)
+    detector["keys"] = SignalW(SoftSignalBackend(int))
+    region = BoxDeviceMap[Device]()
+    region["width"] = soft_signal_rw(int, 8)
+    detector["region"] = region
+    detector.set_name("p-detector")
+
+    assert sorted(await detector.read_configuration()) == [
+        "p-detector-gain",
+        "p-detector-region-width",
+    ]
+    assert sorted(await detector.describe_configuration()) == [
+        "p-detector-gain",
+        "p-detector-region-width",
+    ]
+
+
+async def test_a_map_declared_as_a_child_reports_configuration_and_no_reading() -> None:
+    """Give a parent the map's entries as configuration and none in read (the ophyd-async pin)."""
+    parent = MapParent(name="p")
+    parent.detector["gain"] = soft_signal_rw(int, 4)
+    parent.set_name("p")
+
+    assert list(await parent.read_configuration()) == ["p-detector-gain"]
+    assert await parent.read() == {}
+
+
+@pytest.mark.parametrize("container", [BoxDeviceMap, BoxDeviceVector])
+def test_two_containers_are_equal_only_when_they_are_one(container: Any) -> None:
+    """Compare two empty maps, or two empty vectors, as different, and keep both in a set."""
+    a, b = container[Device](), container[Device]()
+
+    assert a != b
+    assert len({a, b}) == 2
+
+
+async def test_a_vector_reports_its_entries_and_its_own_members() -> None:
+    """Report the signals of a vector's entries and of its own member as configuration."""
+    lasers = SoftLasers()
+    lasers[1] = SoftLaser()
+    lasers.set_name("p-lasers")
+
+    assert sorted(await lasers.read_configuration()) == [
+        "p-lasers-1-enable",
+        "p-lasers-off_after_run",
+    ]
+
+
+def test_a_subclass_of_a_vector_builds_on_its_parent() -> None:
+    """Build a parent declaring `Lasers(BoxDeviceVector[LaserBlock])`, through the shim."""
+    holder = LaserHolder("X", name="holder")
+
+    assert isinstance(holder.lasers, Lasers)
+
+
+async def test_a_box_device_map_of_each_form_is_filled_by_key(
+    map_served: tuple[MapController, str], map_board: MapBoard
+) -> None:
+    """Fill maps of blocks, of one signal type, of anything and of commands, and a vector."""
+    controller, _ = map_served
+    detector = map_board.detector
+    assert sorted(detector) == [
+        "channels",
+        "count",
+        "enable",
+        "gain",
+        "keys",
+        "mode",
+        "region",
+        "reset",
+        "values",
+    ]
+    assert type(detector["count"]) is SignalR
+    assert isinstance(detector["gain"], SignalRW)
+    assert isinstance(detector["keys"], SignalW)
+    assert not isinstance(detector["keys"], SignalR)
+    assert isinstance(detector["reset"], TriggerableCommand)
+    assert isinstance(detector["region"], BoxDeviceMap)
+    channels = detector["channels"]
+    assert isinstance(channels, BoxDeviceVector)
+    assert sorted(channels) == [1, 2]
+    assert all(isinstance(c, BoxDeviceMap) for c in channels.values())
+    level: Any = channels[1]["level"]
+    assert await level.get_value() == 2
+    with pytest.raises(AttributeError):
+        detector.gain  # type: ignore[attr-defined]  # noqa: B018
+    values: Any = detector["values"]
+    assert await values.get_value() == 1.5
+    assert callable(detector.values)
+    gain: Any = detector["gain"]
+    await gain.set(4)
+    assert controller.detector.gain.get() == 4
+    mode: Any = detector["mode"]
+    assert await mode.get_value() == "IDLE"
+    region: Any = detector["region"]
+    assert region["width"].name == "board-detector-region-width"
+    assert isinstance(map_board.axes["x"], MapAxis)
+    assert map_board.axes["x"].position.name == "board-axes-x-position"
+    assert await map_board.counters["pixel"].get_value() == 4
+    await map_board.actions["start"].trigger()
+    assert controller.actions.starts == 1
+    assert dict(map_board.empty) == {}
+    lasers = map_board.lasers
+    assert sorted(lasers) == [1, 2]
+    assert isinstance(lasers[1], LaserBlock)
+    await lasers[2].enable.set(True)
+    await lasers.off_after_run.set(True)
+    assert controller.lasers[2].enable.get()
+    assert controller.lasers.off_after_run.get()
+    assert not hasattr(lasers, "power_limit")
+    assert not hasattr(lasers[1], "power")
+
+
+async def test_a_map_reports_its_served_entries_as_configuration(
+    map_board: MapBoard,
+) -> None:
+    """Report each readable entry with its label, description and limits, and no reading."""
+    configuration = await map_board.read_configuration()
+    assert {
+        "board-detector-gain",
+        "board-detector-count",
+        "board-detector-region-width",
+        "board-detector-channels-1-level",
+        "board-axes-x-position",
+        "board-lasers-1-enable",
+        "board-lasers-off_after_run",
+    } <= set(configuration)
+    assert "board-detector-keys" not in configuration
+    assert "board-counters-pixel" not in configuration
+    gain: Any = (await map_board.describe_configuration())["board-detector-gain"]
+    assert gain["label"] == "Gain"
+    assert gain["description"] == "Amplifier gain"
+    assert gain["limits"]["control"] == {"low": 0, "high": 10}
+    assert await map_board.read() == {}
+
+
+async def test_an_entry_outside_the_map_type_fails_connect(
+    map_served: tuple[MapController, str],
+) -> None:
+    """Fail connect, naming the entry, when the service serves what the map does not hold."""
+    device = WrongMap(map_served[1], name="wrong")
+    try:
+        with pytest.raises(
+            NotConnectedError,
+            match=r"serves 'gain' as a SignalRW, and this map holds SignalR\[int\]",
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_value_type_the_map_does_not_hold_fails_connect(
+    map_served: tuple[MapController, str],
+) -> None:
+    """Fail connect, naming the attribute, when a typed map gets another value type."""
+    device = FloatCounters(map_served[1], name="floats")
+    try:
+        with pytest.raises(
+            NotConnectedError,
+            match=r"pixel is declared as .*float.* but the service serves int",
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_maps_stay_key_only_without_declared_only(
+    map_served: tuple[MapController, str],
+) -> None:
+    """Fill maps by key while the parent's undeclared parts become attributes."""
+    board = MapBoard(map_served[1], name="board", declared_only=False)
+    try:
+        await board.connect(timeout=5)
+        spare: Any = board.spare  # type: ignore[attr-defined]
+        assert isinstance(spare.gain, SignalRW)
+        lasers: Any = board.lasers
+        assert isinstance(lasers.power_limit, SignalR)
+        assert "gain" in board.detector
+        with pytest.raises(AttributeError):
+            board.detector.gain  # type: ignore[attr-defined]  # noqa: B018
+    finally:
+        board._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_reconnect_keeps_the_entries_of_a_map_and_a_vector() -> None:
+    """Keep the same map and vector entries across a reconnect to a restarted service, and write through them to it."""
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = MapController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    board = MapBoard(prefix, name="board")
+    await board.connect(timeout=5)
+    gain = board.detector["gain"]
+    laser = board.lasers[1]
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    restarted = MapController()
+    restarted.set_path([prefix])
+    fastcs = FastCS(restarted, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    try:
+        await board.connect(timeout=5, force_reconnect=True)
+        assert board.detector["gain"] is gain
+        assert board.lasers[1] is laser
+        assert isinstance(gain, SignalRW)
+        await gain.set(6)
+        assert restarted.detector.gain.get() == 6
+        await laser.enable.set(True)
+        assert await laser.enable.get_value() is True
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        board._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_reconnect_refuses_a_map_part_that_changed() -> None:
+    """Raise when a restarted service serves another map part than the device was filled from."""
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = MapController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    board = MapBoard(prefix, name="board")
+    await board.connect(timeout=5)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    changed = MapController(extra=True)
+    changed.set_path([prefix])
+    fastcs = FastCS(changed, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    try:
+        with pytest.raises(RuntimeError, match=r"detector/extra.*built again"):
+            await board.connect(timeout=5, force_reconnect=True)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        board._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_map_connects_empty_in_mock_mode() -> None:
+    """Connect a device declaring maps with no service: maps empty, a vector numbered 1 and 2."""
+    board = MapBoard("NOBODY", name="board")
+    await board.connect(mock=True)
+    assert dict(board.detector) == {}
+    assert sorted(board.lasers) == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("device", "field"),
+    [
+        (UnionMap, "UnionMap.detector: a BoxDeviceMap"),
+        (UnionVector, "UnionVector.lasers: a BoxDeviceVector"),
+    ],
+    ids=["map", "vector"],
+)
+def test_a_union_entry_type_is_refused_when_the_parent_is_built(
+    device: Any, field: str
+) -> None:
+    """Refuse a map or a vector whose entry type is a union, naming the field."""
+    with pytest.raises(
+        TypeError, match=rf"{field} takes one entry type, or Device for any"
+    ):
+        device("X", name="u")
+
+
+async def test_a_served_name_shadowing_an_attribute_is_named(clash_served: str) -> None:
+    """Name the served name, its place and the attribute it would shadow."""
+    device = Clashing(clash_served, name="clash")
+    try:
+        with pytest.raises(
+            TypeError,
+            match=r"root: the service serves 'set_name', which would shadow "
+            r"Clashing\.set_name; rename it in the service",
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_shadowing_name_in_an_all_served_part_is_named(
+    clash_served: str,
+) -> None:
+    """Name the clash inside an AllServed child as well."""
+    with pytest.warns(DeprecationWarning):
+        device = ClashingPart(clash_served, name="clash")
+    try:
+        with pytest.raises(
+            NotConnectedError, match=r"shadow AllServed\.set_name; rename it"
+        ):
+            await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+async def test_a_skipped_name_does_not_clash(clash_served: str) -> None:
+    """Connect a declared_only device whose service serves a name it skips."""
+    device = Clashing(clash_served, name="clash", declared_only=True)
+    try:
+        await device.connect(timeout=5)
+    finally:
+        device._connector.close()  # type: ignore[attr-defined]
+
+
+def test_all_served_warns_that_it_is_deprecated() -> None:
+    """Warn, naming BoxDeviceMap[Device], when an AllServed is created."""
+    with pytest.warns(
+        DeprecationWarning,
+        match=r"removed in 0\.19\.0: declare a BoxDeviceMap\[Device\]",
+    ):
+        AllServed()
+
+
+@pytest.mark.parametrize("declared_only", [False, True])
+async def test_a_member_declared_with_a_trailing_underscore_is_filled(
+    declared_only: bool,
+) -> None:
+    """Fill a member declared as `name_` from the attribute the service serves as `name`."""
+    prefix = f"T{uuid4().hex[:8]}"
+    controller = NamedController()
+    controller.set_path([prefix])
+    fastcs = FastCS(controller, [BoxTransport()], loop=asyncio.get_running_loop())
+    task = asyncio.create_task(fastcs.serve(interactive=False))
+    device = ReservedName(prefix, name="reserved", declared_only=declared_only)
+    try:
+        await device.connect(timeout=5)
+        await device.name_.set(3)
+        assert controller.name.get() == 3
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        device._connector.close()  # type: ignore[attr-defined]

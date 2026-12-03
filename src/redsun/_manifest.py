@@ -8,10 +8,19 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import entry_points
 from importlib.resources import as_file, files
-from typing import TYPE_CHECKING, Annotated, Final
+from typing import TYPE_CHECKING, Annotated, Final, Self
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ValidationError, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    ValidationError,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 
 from redsun.services import STARTUP_TIMEOUT, STOP_TIMEOUT
 
@@ -28,6 +37,8 @@ logger = logging.getLogger("redsun")
 ENTRY_POINT_GROUP: Final = "redsun.plugins"
 CLASS_PATH: Final = r"[A-Za-z_][\w.]*:[A-Za-z_]\w*"
 """A class written as `module:ClassName`, as a regular expression."""
+MANIFEST_VERSIONS: Final = (1.0,)
+"""The manifest format versions this redsun reads."""
 OWN_PLUGIN: Final = "redsun"
 """The plugin holding what `redsun` itself ships, short hook names included."""
 
@@ -45,6 +56,11 @@ ClassPath = Annotated[
     WithJsonSchema({"type": "string", "pattern": f"^{CLASS_PATH}$"}),
 ]
 """A class named as `module:ClassName`, imported only when a session uses it."""
+
+
+def entry_mapping(value: object) -> object:
+    """Read a class path written alone as the entry holding only that class."""
+    return {"class": value} if isinstance(value, str) else value
 
 
 def import_class(path: str) -> type:
@@ -93,8 +109,78 @@ def problem_lines(
     return lines
 
 
+class ListedClass(BaseModel, extra="forbid", use_attribute_docstrings=True):
+    """A class a manifest lists, written as its class path alone or as a mapping."""
+
+    class_path: ClassPath = Field(alias="class")
+    """The class, as `module:ClassName`."""
+
+    description: str | None = None
+    """One line about the component, for a tool listing what a plugin offers."""
+
+
+class ListedView(ListedClass):
+    """A view class a manifest lists."""
+
+    title: str | None = Field(default=None, min_length=1)
+    """The text the window shows for the view, unless the session gives one."""
+
+
+class ListedDevice(
+    ListedClass,
+    json_schema_extra={
+        "not": {"required": ["suggested_service", "suggested_services"]}
+    },
+):
+    """A device class a manifest lists."""
+
+    suggested_service: str | None = None
+    """The id under `services` of the service the plugin ships for the device."""
+
+    suggested_services: dict[str, str] | None = None
+    """The ids under `services` of the services the plugin ships for the device.
+
+    Each is given by the constructor keyword its prefix fills.
+    """
+
+    @model_validator(mode="after")
+    def one_suggestion(self) -> Self:
+        """Refuse a device giving both ways of suggesting its services."""
+        if self.suggested_service is not None and self.suggested_services is not None:
+            raise ValueError("give suggested_service or suggested_services, not both")
+        return self
+
+    def suggestions(self) -> dict[str, str]:
+        """Return the suggested service ids by keyword, `suggested_service` under `prefix`."""
+        if self.suggested_service is not None:
+            return {"prefix": self.suggested_service}
+        return dict(self.suggested_services or {})
+
+
+Listed = Annotated[
+    ListedClass,
+    BeforeValidator(entry_mapping, json_schema_input_type=ClassPath | ListedClass),
+]
+"""A manifest entry naming a class, read from either way of writing it."""
+
+ListedViewEntry = Annotated[
+    ListedView,
+    BeforeValidator(entry_mapping, json_schema_input_type=ClassPath | ListedView),
+]
+"""A manifest entry naming a view class, read from either way of writing it."""
+
+ListedDeviceEntry = Annotated[
+    ListedDevice,
+    BeforeValidator(entry_mapping, json_schema_input_type=ClassPath | ListedDevice),
+]
+"""A manifest entry naming a device class, read from either way of writing it."""
+
+
 class ServiceEntry(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """How a manifest launches a service; a session file may override any of it."""
+
+    description: str | None = None
+    """One line about the service, for a tool listing what a plugin offers."""
 
     module: str
     """Module run as `python -m <module>`."""
@@ -118,29 +204,55 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     name: str | None = None
     """The entry point's name; the manifest is left out if it differs."""
 
-    schema_version: float | None = None
-    """Version of this manifest format."""
+    schema_version: float = Field(
+        default=1.0, strict=True, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
+    )
+    """The manifest format the file is written for, one of `MANIFEST_VERSIONS`."""
 
-    devices: dict[str, ClassPath] = {}
+    devices: dict[str, ListedDeviceEntry] = {}
     """Device classes by id."""
 
-    presenters: dict[str, ClassPath] = {}
+    presenters: dict[str, Listed] = {}
     """Presenter classes by id."""
 
-    views: dict[str, ClassPath] = {}
+    views: dict[str, ListedViewEntry] = {}
     """View classes by id."""
 
-    stacks: dict[str, ClassPath] = {}
+    stacks: dict[str, Listed] = {}
     """Stack classes by id."""
 
-    providers: dict[str, ClassPath] = {}
+    providers: dict[str, Listed] = {}
     """Classes registering shared values, by id."""
 
     services: dict[str, ServiceEntry] = {}
     """Services by id."""
 
-    hooks: dict[str, ClassPath] = {}
+    hooks: dict[str, Listed] = {}
     """Hook provider classes by the short name a session file gives them."""
+
+    @model_validator(mode="after")
+    def suggested_services_listed(self) -> Self:
+        """Refuse a device suggesting a service this manifest does not list."""
+        for device_id, device in self.devices.items():
+            for service_id in device.suggestions().values():
+                if service_id not in self.services:
+                    raise ValueError(
+                        f"device {device_id!r} suggests service {service_id!r}, "
+                        "which services does not list"
+                    )
+        return self
+
+    @field_validator("schema_version")
+    @classmethod
+    def supported_schema_version(cls, value: float) -> float:
+        """Refuse a manifest format this redsun does not read."""
+        if value not in MANIFEST_VERSIONS:
+            known = ", ".join(str(version) for version in MANIFEST_VERSIONS)
+            raise ValueError(
+                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"upgrade redsun or write the manifest for {MANIFEST_VERSIONS[-1]}"
+            )
+        return value
 
 
 def discover() -> dict[str, PluginManifest]:

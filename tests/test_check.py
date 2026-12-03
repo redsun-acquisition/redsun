@@ -1,0 +1,474 @@
+"""Tests for checking a session file without building it."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from redsun._check import check_report
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from redsun._reports import CheckReport
+
+BUNDLE = {"plugin_name": "mock-bundle"}
+"""The plugin every entry below names, as `mock_plugin` installs it."""
+
+
+def records(report: CheckReport) -> dict[str, str]:
+    """Return each component's status by name."""
+    return {component.name: component.status for component in report.components}
+
+
+def lookups(report: CheckReport) -> dict[str, str]:
+    """Return each lookup's status by name."""
+    return {lookup.name: lookup.status for lookup in report.lookups}
+
+
+@pytest.mark.parametrize(
+    ("entry", "status"),
+    [
+        ({}, "undecided"),
+        ({"services": {"axis": "ioc"}}, "passed"),
+        ({"axis": "Y"}, "passed"),
+    ],
+    ids=["nothing", "service", "value"],
+)
+def test_a_device_linking_no_suggested_service_is_undecided(
+    mock_plugin: None, entry: dict[str, Any], status: str
+) -> None:
+    """Leave undecided a device that neither links a service nor gives the keyword its plugin suggests a service for."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**BUNDLE, "plugin_id": "served-stage", **entry}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert device.status == status
+    if status == "undecided":
+        assert device.reason == (
+            "links no service for 'axis'; its plugin suggests service 'stand-in'"
+        )
+
+
+@pytest.mark.parametrize(
+    ("entry", "status"),
+    [({}, "failed"), ({"service": "ioc"}, "passed")],
+    ids=["nothing", "service"],
+)
+def test_a_device_failing_for_want_of_its_suggested_service_names_it(
+    mock_plugin: None, entry: dict[str, Any], status: str
+) -> None:
+    """Name the suggested service in the reason of a device that fails without the keyword the service fills."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**BUNDLE, "plugin_id": "served", **entry}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert device.status == status
+    if status == "failed":
+        assert device.reason is not None
+        assert device.reason.endswith(
+            "links no service for 'prefix'; its plugin suggests service 'stand-in'"
+        )
+
+
+def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
+    """Record what each entry and each name of two merged sources would give."""
+    base: dict[str, Any] = {
+        "session": "s",
+        "presenters": {
+            "m": {**BUNDLE, "plugin_id": "mock-late"},
+            "ghost": {"plugin_name": "nope", "plugin_id": "x"},
+            "fast": {**BUNDLE, "plugin_id": "mock-motor", "speed": 3},
+            "pooled": {**BUNDLE, "plugin_id": "mock-motor", "workers": 2},
+        },
+        "views": {"v": {**BUNDLE, "plugin_id": "mock-motor-view", "title": "Motor"}},
+        "services": {"ioc": {"plugin_name": "nope", "plugin_id": "x"}},
+        "wiring": {
+            "m2.sig_moved": "v.refresh",
+            "m2.sig_unknown": ["v.refresh", "v.clear"],
+        },
+        "pairs": [["m2", "v"], ["m2", "nobody"]],
+    }
+    base["presenters"]["m2"] = {**BUNDLE, "plugin_id": "mock-late"}
+    overlay = {"presenters": {"m2": {**BUNDLE, "plugin_id": "mock-motor"}}}
+
+    report = check_report([base, overlay])
+
+    assert records(report) == {
+        "m": "passed",
+        "ghost": "failed",
+        "fast": "failed",
+        "pooled": "undecided",
+        "m2": "undecided",
+        "v": "passed",
+        "ioc": "failed",
+    }
+    assert lookups(report) == {
+        "m2.sig_moved -> v.refresh": "passed",
+        "m2.sig_unknown -> v.refresh": "undecided",
+        "m2.sig_unknown -> v.clear": "undecided",
+        "m2 <-> v": "passed",
+        "m2 <-> nobody": "failed",
+    }
+    [m2] = [c for c in report.components if c.name == "m2"]
+    assert m2.class_path == "mock_bundle.presenters:MockMotorPresenter"
+    [fast] = [c for c in report.components if c.name == "fast"]
+    assert fast.reason is not None and "speed" in fast.reason
+    assert report.problems == []
+
+
+@pytest.mark.parametrize(
+    ("config", "kind"),
+    [
+        ({"devices": {}}, "session"),
+        ({"session": "s", "frontend": "nowhere"}, "session"),
+        (
+            {
+                "session": "s",
+                "presenters": {"p": {**BUNDLE, "plugin_id": "mock-late", "workers": 0}},
+            },
+            "value",
+        ),
+        (
+            {
+                "session": "s",
+                "presenters": {"motor_view": {**BUNDLE, "plugin_id": "mock-late"}},
+                "stacks": {"motor": {**BUNDLE, "plugin_id": "mock-motor"}},
+            },
+            "session",
+        ),
+    ],
+    ids=[
+        "no session name",
+        "unknown frontend",
+        "bad value",
+        "stack half named like a component",
+    ],
+)
+def test_what_stops_a_check(
+    mock_plugin: None, config: dict[str, Any], kind: str
+) -> None:
+    """Report one problem and no records for a file that cannot be read at all."""
+    report = check_report([config])
+
+    assert [problem.kind for problem in report.problems] == [kind]
+    assert report.components == []
+    assert report.lookups == []
+
+
+def test_a_catalog_without_tiled_stops_a_check(
+    mock_plugin: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report a catalog the installed packages cannot serve as a session problem."""
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        "importlib.util.find_spec",
+        lambda name, *args: None if name == "tiled" else find_spec(name, *args),
+    )
+
+    report = check_report([{"session": "s", "storage": {"catalog": {}}}])
+
+    [problem] = report.problems
+    assert problem.kind == "session"
+    assert "'tiled'" in problem.message
+
+
+def test_a_file_that_is_not_yaml_stops_a_check(tmp_path: Path) -> None:
+    """Report a file that cannot be parsed as a session problem."""
+    broken = tmp_path / "session.yaml"
+    broken.write_text("session: s\ndevices: {\n")
+
+    report = check_report([broken])
+
+    [problem] = report.problems
+    assert problem.kind == "session"
+
+
+def test_a_device_naming_an_undeclared_service_fails(mock_plugin: None) -> None:
+    """Fail a device whose entry names a service the session does not declare."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {
+                    "stage": {
+                        **BUNDLE,
+                        "plugin_id": "mock-stage",
+                        "services": {"axis": "nowhere"},
+                    }
+                },
+            }
+        ]
+    )
+
+    [stage] = report.components
+    assert stage.status == "failed"
+    assert stage.reason is not None and "'nowhere'" in stage.reason
+
+
+def test_a_stack_whose_plugin_does_not_resolve_is_one_record(mock_plugin: None) -> None:
+    """Record an unresolved stack once, under stacks, with its plugin keys."""
+    report = check_report(
+        [{"session": "s", "stacks": {"st": {"plugin_name": "nope", "plugin_id": "x"}}}]
+    )
+
+    assert [(c.name, c.group, c.plugin_name, c.status) for c in report.components] == [
+        ("st", "stacks", "nope", "failed")
+    ]
+
+
+def test_a_check_records_each_provider(mock_plugin: None) -> None:
+    """Pass a provider whose plugin resolves, and fail one whose plugin does not."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "providers": {
+                    "shared": {**BUNDLE, "plugin_id": "mock-services"},
+                    "lost": {"plugin_name": "nope", "plugin_id": "x"},
+                },
+            }
+        ]
+    )
+
+    providers = {c.name: c.status for c in report.components if c.group == "providers"}
+    assert providers == {"shared": "passed", "lost": "failed"}
+
+
+def test_a_file_for_a_frontend_not_installed_stops_a_check(
+    mock_plugin: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report a frontend whose packages are missing as a session problem, naming the extra."""
+    monkeypatch.setitem(sys.modules, "redsun.qt", None)
+
+    report = check_report([{"session": "s", "frontend": "qt"}])
+
+    [problem] = report.problems
+    assert problem.kind == "session"
+    assert "'pyqt'" in problem.message
+
+
+def test_a_skipped_manifest_is_a_problem_of_the_check(
+    a_bad_plugin_beside_a_good_one: None,
+) -> None:
+    """Report a manifest discovery skipped, as `redsun plugins` does."""
+    report = check_report([{"session": "s"}])
+
+    assert [(p.kind, p.where) for p in report.problems] == [("manifest", "bad-bundle")]
+
+
+def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:
+    """Leave the folders a session writes its logs, data and settings to untouched."""
+    check_report(
+        [{"session": "s", "presenters": {"m": {**BUNDLE, "plugin_id": "mock-late"}}}]
+    )
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.qt
+def test_a_check_of_a_qt_file_records_hooks_and_layout_names(mock_plugin: None) -> None:
+    """Record a hook provider that fails and a layout name no view answers to."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "frontend": "qt",
+                "views": {
+                    "v": {**BUNDLE, "plugin_id": "mock-motor-view"},
+                    "docked": {
+                        **BUNDLE,
+                        "plugin_id": "panel",
+                        "placement": "right",
+                        "title": "Panel",
+                    },
+                    "refused": {
+                        **BUNDLE,
+                        "plugin_id": "mock-motor-view",
+                        "placement": "nowhere",
+                    },
+                },
+                "hooks": {
+                    "configure_application": {
+                        "provider": "mock_bundle.hooks:MockStyle",
+                        "kwargs": {"nonsense": 1},
+                    }
+                },
+                "layout": {"regions": {"left": "ghost", "right": "refused"}},
+            }
+        ]
+    )
+
+    [hook] = [c for c in report.components if c.group == "hooks"]
+    assert hook.status == "failed"
+    assert lookups(report)["ghost"] == "failed"
+    [docked] = [c for c in report.components if c.name == "docked"]
+    assert docked.status == "passed"
+    [refused] = [lookup for lookup in report.lookups if lookup.name == "refused"]
+    assert refused.reason == "view 'refused' would not be built"
+
+
+def test_a_check_validates_constructor_values(mock_plugin: None) -> None:
+    """Report a value outside its limits, and decide the status of missing keys."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {
+                    "bare": {**BUNDLE, "plugin_id": "prefixed"},
+                    "served": {
+                        **BUNDLE,
+                        "plugin_id": "prefixed",
+                        "services": {"prefix": "ioc"},
+                    },
+                },
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "presenters": {"d": {**BUNDLE, "plugin_id": "limited", "step": 0}},
+            }
+        ]
+    )
+
+    assert records(report)["bare"] == "failed"
+    assert records(report)["served"] == "passed"
+    assert records(report)["d"] == "undecided"
+    assert [(p.kind, p.where) for p in report.problems] == [
+        ("value", "presenters.d.step")
+    ]
+
+
+def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> None:
+    """Report a `session` problem for a presenter missing a `str` key, and pass one missing an optional key."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "presenters": {
+                    "p": {**BUNDLE, "plugin_id": "labelled"},
+                    "q": {**BUNDLE, "plugin_id": "labelled", "label": "x"},
+                },
+            }
+        ]
+    )
+
+    assert records(report) == {"p": "failed", "q": "passed"}
+    [problem] = report.problems
+    assert (problem.kind, problem.where) == ("session", "presenters.p")
+    assert "'label' (str)" in problem.message
+
+
+def test_a_device_is_checked_as_given_nothing_by_type(mock_plugin: None) -> None:
+    """Fail a device missing a model-type key, and one asking for what no file gives."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {
+                    "c": {**BUNDLE, "plugin_id": "calibrated", "prefix": "X:"},
+                    "m": {**BUNDLE, "plugin_id": "mapped", "prefix": "X:"},
+                },
+            }
+        ]
+    )
+
+    reasons = {c.name: (c.status, c.reason) for c in report.components}
+    assert reasons["c"] == ("failed", "missing 'calibration'")
+    status, reason = reasons["m"]
+    assert status == "failed" and reason is not None and "'devices'" in reason
+    assert report.problems == []
+
+
+def test_a_value_problem_points_at_the_key_written(mock_plugin: None) -> None:
+    """Point a stack half's value problem at its stack and role, and report a model value missing a field."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "stacks": {
+                    "st": {
+                        **BUNDLE,
+                        "plugin_id": "mock-motor",
+                        "presenter": {"step": "abc"},
+                    }
+                },
+                "presenters": {
+                    "d": {**BUNDLE, "plugin_id": "limited", "calibration": {}}
+                },
+            }
+        ]
+    )
+
+    assert sorted((p.kind, p.where) for p in report.problems) == [
+        ("value", "presenters.d.calibration.offset"),
+        ("value", "stacks.st.presenter.step"),
+    ]
+    assert records(report)["d"] == "passed"
+
+
+def test_a_value_the_file_cannot_write_as_its_type_is_refused(
+    mock_plugin: None,
+) -> None:
+    """Refuse a string for a number or a flag, which the constructor would receive unchanged."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "presenters": {
+                    "d": {**BUNDLE, "plugin_id": "limited", "step": "5"},
+                    "q": {**BUNDLE, "plugin_id": "labelled", "label": "x", "note": 3},
+                },
+            }
+        ]
+    )
+
+    assert sorted((p.kind, p.where) for p in report.problems) == [
+        ("value", "presenters.d.step"),
+        ("value", "presenters.q.note"),
+    ]
+
+
+def test_a_key_a_provider_shares_is_undecided(mock_plugin: None) -> None:
+    """Leave undecided a presenter missing a key a declared provider shares, and fail it without one."""
+    rooted = {"presenters": {"r": {**BUNDLE, "plugin_id": "rooted"}}}
+    shared = check_report(
+        [
+            {
+                "session": "s",
+                **rooted,
+                "providers": {"root": {**BUNDLE, "plugin_id": "root"}},
+            }
+        ]
+    )
+    alone = check_report([{"session": "s", **rooted}])
+
+    assert records(shared)["r"] == "undecided"
+    assert shared.problems == []
+    assert records(alone)["r"] == "failed"
+    assert [p.kind for p in alone.problems] == ["session"]
+
+
+def test_an_annotation_that_cannot_be_read_fails_the_component(
+    mock_plugin: None,
+) -> None:
+    """Fail a presenter whose annotation raises when evaluated, without stopping the check."""
+    report = check_report(
+        [{"session": "s", "presenters": {"u": {**BUNDLE, "plugin_id": "unreadable"}}}]
+    )
+
+    assert records(report)["u"] == "failed"

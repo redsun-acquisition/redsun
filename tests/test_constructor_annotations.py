@@ -22,11 +22,24 @@ class Hidden:
         self.name = name
 
 
+class Unreadable:
+    """A presenter whose annotation names an attribute its class lacks."""
+
+    def __init__(self, name: str, *, offset: Hidden.nowhere) -> None:  # type: ignore[name-defined]
+        self.name = name
+
+
 class ShadowedLab(Session):
     config: ClassVar[dict[str, Any]] = {"session": "shadowed-lab"}
 
     stage: AsDevice[Stage]
     positioner: AsPresenter[ShadowedPositioner]
+
+
+class UnreadableLab(Session):
+    config: ClassVar[dict[str, Any]] = {"session": "unreadable-lab"}
+
+    unreadable: AsPresenter[Unreadable]
 
 
 class HiddenLab(Session):
@@ -52,3 +65,15 @@ def test_a_type_imported_only_for_type_checking_is_reported(
 
     assert dict(session.presenters) == {}
     assert "'HiddenMapping' is not available at runtime" in caplog.text
+
+
+def test_an_annotation_that_fails_when_evaluated_skips_the_component(
+    build: BuildSession, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Skip a component whose annotation raises when evaluated, rather than stopping the build."""
+    session = build(UnreadableLab)
+
+    assert dict(session.presenters) == {}
+    assert "an annotation fails: type object 'Hidden' has no attribute 'nowhere'" in (
+        caplog.text
+    )

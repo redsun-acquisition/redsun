@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from redsun._cli import app
+import sys
+
+from redsun._cli import main
 
 if __name__ == "__main__":
-    app()
+    sys.exit(main())

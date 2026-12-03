@@ -7,7 +7,10 @@ icon: lucide/code
 ::: redsun.device.sharedbox
     options:
       members:
+        - AllServed
         - BoxDeviceConnector
+        - BoxDeviceMap
+        - BoxDeviceVector
         - BoxSignalBackend
         - BoxCommandBackend
         - BoxPutError

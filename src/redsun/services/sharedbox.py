@@ -9,8 +9,17 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 import numpy as np
-from fastcs.attributes import AttrR, AttrW
-from fastcs.datatypes import Bool, Enum, Float, Int, String, Table, Waveform
+from fastcs.attributes import AttributeIORefT, AttrR, AttrRW, AttrW
+from fastcs.datatypes import (
+    Bool,
+    DType_T,
+    Enum,
+    Float,
+    Int,
+    String,
+    Table,
+    Waveform,
+)
 from fastcs.transports import Transport
 from sharedbox import (
     KindMismatchError,
@@ -42,9 +51,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from fastcs.controllers import ControllerAPI
-    from fastcs.datatypes import DataType, DType_T
+    from fastcs.datatypes import DataType
 
-__all__ = ["BoxTransport"]
+__all__ = ["BoxTransport", "LabelledAttrR", "LabelledAttrRW", "LabelledAttrW"]
 
 _INT64_MAX = 2**63 - 1
 
@@ -58,6 +67,65 @@ _NUMERIC_KEYS: tuple[Literal["units", "min", "max", "min_alarm", "max_alarm"], .
 """Settings of a FastCS `Int` or `Float` the description carries when set."""
 
 _BoxT = TypeVar("_BoxT", bound=SharedBox)
+
+
+class LabelledAttrR(AttrR[DType_T, AttributeIORefT]):
+    """A FastCS `AttrR` with a label, the name a client shows for it.
+
+    `BoxTransport` serves the label beside the attribute's description.
+    """
+
+    def __init__(
+        self,
+        datatype: DataType[DType_T],
+        io_ref: AttributeIORefT | None = None,
+        group: str | None = None,
+        initial_value: DType_T | None = None,
+        description: str | None = None,
+        *,
+        label: str,
+    ) -> None:
+        super().__init__(datatype, io_ref, group, initial_value, description)
+        self.label = label
+
+
+class LabelledAttrW(AttrW[DType_T, AttributeIORefT]):
+    """A FastCS `AttrW` with a label, the name a client shows for it.
+
+    `BoxTransport` serves the label beside the attribute's description.
+    """
+
+    def __init__(
+        self,
+        datatype: DataType[DType_T],
+        io_ref: AttributeIORefT | None = None,
+        group: str | None = None,
+        description: str | None = None,
+        *,
+        label: str,
+    ) -> None:
+        super().__init__(datatype, io_ref, group, description)
+        self.label = label
+
+
+class LabelledAttrRW(AttrRW[DType_T, AttributeIORefT]):
+    """A FastCS `AttrRW` with a label, the name a client shows for it.
+
+    `BoxTransport` serves the label beside the attribute's description.
+    """
+
+    def __init__(
+        self,
+        datatype: DataType[DType_T],
+        io_ref: AttributeIORefT | None = None,
+        group: str | None = None,
+        initial_value: DType_T | None = None,
+        description: str | None = None,
+        *,
+        label: str,
+    ) -> None:
+        super().__init__(datatype, io_ref, group, initial_value, description)
+        self.label = label
 
 
 def _cut(text: str, capacity: int, field: str) -> str:
@@ -147,7 +215,7 @@ def _put_handler(
 
     async def put(raw: object) -> object:
         field.publish(setpoint=raw)
-        await attribute.put(_from_box(attribute.datatype, raw), sync_setpoint=True)
+        await attribute.put(_from_box(attribute.datatype, raw))
         if not isinstance(attribute, AttrR):
             field.publish(value=raw)
         return raw
@@ -213,7 +281,6 @@ class BoxTransport(Transport):
                 version=1,
                 description=description,
             )
-            self._published.set()
         except BaseException:
             self._close()
             raise
@@ -228,6 +295,9 @@ class BoxTransport(Transport):
                     attribute.datatype, "/".join((*api.path, name))
                 ),
                 "description": attribute.description or "",
+                "label": attribute.label
+                if isinstance(attribute, (LabelledAttrR, LabelledAttrW, LabelledAttrRW))
+                else "",
             }
             for name, attribute in api.attributes.items()
         }
@@ -292,6 +362,7 @@ class BoxTransport(Transport):
             for api, node in self._nodes:
                 if node["box"] is not None:
                     await self._serve_box(api, self._boxes[node["box"]])
+            self._published.set()
             await asyncio.Event().wait()
         finally:
             self._close()
@@ -307,13 +378,18 @@ class BoxTransport(Transport):
                 attribute.add_on_update_callback(callback)
                 await callback(attribute.get())
             if isinstance(attribute, AttrW):
+                sync = partial(self._sync_setpoint, box, name, attribute)
+                attribute.add_sync_setpoint_callback(sync)
+                if isinstance(attribute, AttrR):
+                    # the first reads ran before serve, with no sync callback to call
+                    await sync(attribute.get())
                 field = getattr(box, field_name(name))
                 field.serve(_put_handler(field, attribute))
         for name, command in api.command_methods.items():
             getattr(box, field_name(name)).serve(_command_handler(command))
 
     async def reachable(self) -> None:
-        """Return once the index is published."""
+        """Return once the boxes hold the controller's values and answer requests."""
         await self._published.wait()
 
     async def _update(
@@ -328,6 +404,22 @@ class BoxTransport(Transport):
             raise ValueError(
                 f"attribute {name!r} cannot be written to its box: {exc}"
             ) from exc
+
+    async def _sync_setpoint(
+        self, box: SharedBox, name: str, attribute: AttrW[DType_T], value: DType_T
+    ) -> None:
+        """Write `value` to the box as the setpoint of the attribute `name`.
+
+        A write-only attribute has no reading, so `value` is its value too.
+        """
+        if box.closed:
+            return
+        raw = _to_box(name, attribute.datatype, value)
+        field = getattr(box, field_name(name))
+        if isinstance(attribute, AttrR):
+            field.publish(setpoint=raw)
+        else:
+            field.publish(value=raw, setpoint=raw)
 
     def _close(self) -> None:
         """Close and unlink every box and the index."""

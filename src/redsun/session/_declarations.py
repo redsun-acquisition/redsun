@@ -33,9 +33,9 @@ from ..injection._provides import shared_keys
 from ..ports._wiring import marker_of
 from ..services._transports import CHANNEL_ACCESS
 from ._compute import component_kinds
-from ._factories import constructor, resolved
+from ._factories import constructor, positional_only, resolved
 from ._frontend import Frontend
-from ._plugins import resolve, service_entry
+from ._plugins import listed_title, resolve, service_entry
 from ._questions import is_protocol_union, shape_of
 
 if TYPE_CHECKING:
@@ -782,23 +782,6 @@ def accepts_name(cls: type) -> bool:
     return param is not None and param.kind in NAME_KINDS
 
 
-def positional_only(cls: type) -> list[str]:
-    """Return the parameters of *cls* only a positional argument can fill.
-
-    One carrying a default is left out, since leaving it unfilled is legal.
-    """
-    try:
-        params = inspect.signature(cls).parameters.values()
-    except (TypeError, ValueError):
-        return []
-    return [
-        param.name
-        for param in params
-        if param.kind is inspect.Parameter.POSITIONAL_ONLY
-        and param.default is inspect.Parameter.empty
-    ]
-
-
 def read(
     cls: type, config: SessionFile, frontend: type[Frontend] = Frontend
 ) -> dict[str, Declaration]:
@@ -871,7 +854,7 @@ def service_attributes(cls: type) -> dict[str, str]:
 
 def read_services(
     cls: type, section: Mapping[str, ComponentEntry], transport: str = CHANNEL_ACCESS
-) -> dict[str, Service]:
+) -> tuple[dict[str, Service], dict[str, PluginError]]:
     """Make the services *cls* annotates and the `services` section lists.
 
     A `Launch` or `Attach` marker overrides the section's entry, and the last
@@ -887,9 +870,11 @@ def read_services(
         entry giving a module, a service is given a keyword `Service` does not
         take, or it shares its name with an attribute of the session.
 
-    An entry naming a plugin that does not resolve is logged and left out.
+    An entry naming a plugin that does not resolve is logged and left out,
+    and returned second, with its error, by the service's name.
     """
     found: dict[str, Service] = {}
+    unresolved: dict[str, PluginError] = {}
     read_keys: set[str] = set()
     for attr, _, metadata in marked(cls, ServiceMark):
         where = f"{cls.__qualname__}.{attr}"
@@ -909,6 +894,7 @@ def read_services(
             from_file = service_entry(listed) if listed is not None else {}
         except PluginError as e:
             logger.error("Failed to read service '%s': %s", name, e)
+            unresolved[name] = e
             continue
         if isinstance(given, Attach) and "module" in from_file:
             raise TypeError(
@@ -927,8 +913,9 @@ def read_services(
             )
         except PluginError as e:
             logger.error("Failed to read service '%s': %s", cfg_key, e)
+            unresolved[cfg_key] = e
     refuse_shadowed(cls, found, "service")
-    return found
+    return found, unresolved
 
 
 def read_hooks(
@@ -1048,8 +1035,13 @@ def from_config(
                     )
                 continue
             refused: Exception | None = None
+            given = keywords(entry)
             try:
                 target = resolve(entry.plugin_name, entry.plugin_id, section_name)
+                if kind is Layer.VIEW and "title" not in given:
+                    title = listed_title(entry.plugin_name, entry.plugin_id)
+                    if title is not None:
+                        given["title"] = title
             except PluginError as e:
                 target, refused = object, e
             if target is None:
@@ -1066,7 +1058,7 @@ def from_config(
                 target,
                 cfg_key,
                 kind,
-                keywords(entry),
+                given,
                 refusal=refused,
                 frontend=frontend,
             )

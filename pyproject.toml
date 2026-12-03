@@ -35,7 +35,6 @@ dependencies = [
     "pydantic>=2.14.3",
     "pyyaml>=6.0.3",
     "threadpoolctl>=3.8.0",
-    "typer>=0.29,<0.30",
     "typing-extensions>=4.16.0",
 ]
 requires-python = ">=3.11"
@@ -225,7 +224,7 @@ fastapi = [
 ]
 
 [project.scripts]
-redsun = "redsun._cli:app"
+redsun = "redsun._cli:main"
 
 [project.entry-points."redsun.plugins"]
 redsun = "plugins.yaml"
@@ -279,7 +278,9 @@ module = [
     "docs.examples.box_service",
     "docs.examples.stage_fastcs",
     "redsun.services.sharedbox",
+    "mock_pkg.board_controller",
     "mock_pkg.box_controller",
+    "mock_pkg.map_controller",
 ]
 disable_error_code = ["misc", "untyped-decorator"]
 

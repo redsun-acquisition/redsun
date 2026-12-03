@@ -11,8 +11,8 @@ redsun/
 |   |-- __init__.py            what a component author imports: Session, AsDevice, ...
 |   |-- aio.py                 shared background event loop, run_coro
 |   |-- log.py                 redsun logger, buffer, session log files
-|   |-- _cli.py                the redsun command: --version, example, example --web, plugins
-|   |-- _reports.py            what the command prints with --json, as models
+|   |-- _cli.py                the redsun command: --version, --example [--web], commands for tools
+|   |-- _reports.py            what the commands for tools print, as models
 |   |-- examples/              ExampleApp, every built-in component over simulated devices:
 |   |                          _core.py the components, _app.py the Qt session,
 |   |                          _web.py the web session (the fastapi extra)

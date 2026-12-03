@@ -70,6 +70,19 @@ class BoxController(Controller):
         self.runs += 1
 
 
+class ReadingController(Controller):
+    """A controller whose `connect` reads `exposure` from its hardware after a delay."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.exposure = AttrRW(Float())
+
+    async def connect(self) -> None:
+        """Wait, then update `exposure` with the value the hardware holds."""
+        await asyncio.sleep(0.05)
+        await self.exposure.update(3.5)
+
+
 class IntExposureController(Controller):
     """Controller whose `exposure` is an integer, unlike the one of `BoxController`."""
 

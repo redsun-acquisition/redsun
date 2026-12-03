@@ -17,6 +17,68 @@ Releases up to 0.13.2 are in the [previous changelog](previous-changelog.md).
 
 <!-- towncrier release notes start -->
 
+## [0.18.5](https://github.com/redsun-acquisition/redsun/releases/tag/v0.18.5) - 30-11-2026
+
+### Added
+
+- `redsun.device.sharedbox.BoxDeviceMap` and `BoxDeviceVector` hold a part of a service that `BoxDeviceConnector` fills, read by key: a name for the map, a number for the vector. A `BoxDeviceMap[Device]` takes every attribute, command and sub-controller of its part, a map of one signal type or of a device class takes only entries of that type, and a subclass of `BoxDeviceVector` can declare members of its own. Declared with `Format.CHILD`, either adds every readable signal below it to its parent's `read_configuration()`. A map or vector with a union entry type is refused when its parent is created. ([#339](https://github.com/redsun-acquisition/redsun/pull/339))
+
+  ```python
+  class MyStage(StandardReadable):
+      detector: Annotated[BoxDeviceMap[Device], Format.CHILD]
+
+
+  stage.detector["gain"]
+  ```
+
+### Changed
+
+- `redsun.device.sharedbox.BoxDeviceConnector` puts the served name, its controller and the attribute it would shadow in the `TypeError` that `connect` raises when a service serves a name the device already has as an attribute, such as `set_name`. ([#339](https://github.com/redsun-acquisition/redsun/pull/339))
+
+### Deprecated
+
+- `redsun.device.sharedbox.AllServed`, removed in 0.19.0; declare a `BoxDeviceMap[Device]` and read its entries by key. Creating an `AllServed` warns with a `DeprecationWarning`. ([#339](https://github.com/redsun-acquisition/redsun/pull/339))
+
+  ```python
+  # deprecated
+  detector: AllServed
+  await stage.detector.gain.set(4)
+
+  # now
+  detector: BoxDeviceMap[Device]
+  gain = stage.detector["gain"]
+  if isinstance(gain, SignalRW):
+      await gain.set(4)
+  ```
+
+### Fixed
+
+- `redsun.device.sharedbox.BoxDeviceConnector` with `declared_only=True` fills a member declared with a trailing underscore, such as `name_`, from the attribute the service serves as `name`. ([#339](https://github.com/redsun-acquisition/redsun/pull/339))
+- `redsun.services.sharedbox.BoxTransport` publishes the first value a read-write attribute reads as the setpoint of its box, so `locate()` on a device signal gives that setpoint until the first write. ([#340](https://github.com/redsun-acquisition/redsun/pull/340))
+- `redsun.services.sharedbox.BoxTransport` no longer copies a write it receives to the setpoints that other transports serving the same controller show. ([#340](https://github.com/redsun-acquisition/redsun/pull/340))
+- `redsun.services.sharedbox.BoxTransport` is reachable only once the controller has connected and the boxes hold the values of its first reads, so `serve_controller` prints the ready text after those reads. ([#340](https://github.com/redsun-acquisition/redsun/pull/340))
+
+## [0.18.4](https://github.com/redsun-acquisition/redsun/releases/tag/v0.18.4) - 26-11-2026
+
+### Fixed
+
+- `redsun.presenter.DeviceConfiguration.add` keeps the value a signal reports while its device is added, instead of the older value read before, so `readings` and the value `configure` falls back to when a read-back fails match what the device holds. ([#335](https://github.com/redsun-acquisition/redsun/pull/335))
+
+## [0.18.3](https://github.com/redsun-acquisition/redsun/releases/tag/v0.18.3) - 26-11-2026
+
+### Added
+
+- `redsun.device.sharedbox.BoxDeviceConnector` puts the `description` a FastCS attribute is served with into its signal's data key, as `description`, so it reaches `describe()`, `describe_configuration()` and the run documents. ([#302](https://github.com/redsun-acquisition/redsun/pull/302))
+- `redsun.device.sharedbox.BoxDeviceConnector` fills a declared `DeviceMap` with one signal per attribute of its sub-controller, keyed by the attribute's name, also with `declared_only=True`. ([#332](https://github.com/redsun-acquisition/redsun/pull/332))
+- `redsun.device.sharedbox.AllServed`, a device that `redsun.device.sharedbox.BoxDeviceConnector` fills with everything served below it, even under `declared_only=True`: ([#332](https://github.com/redsun-acquisition/redsun/pull/332))
+
+  ```python
+  class Flyer(Device):
+      exposure: SignalRW[float]
+      detector: AllServed
+  ```
+- `redsun.services.sharedbox.LabelledAttrR`, `LabelledAttrRW` and `LabelledAttrW`, `fastcs` attributes with a `label`, which `redsun.services.sharedbox.BoxTransport` serves and `redsun.device.sharedbox.BoxDeviceConnector` puts into the signal's data key, as `label`. ([#332](https://github.com/redsun-acquisition/redsun/pull/332))
+
 ## [0.18.2](https://github.com/redsun-acquisition/redsun/releases/tag/v0.18.2) - 23-11-2026
 
 ### Fixed

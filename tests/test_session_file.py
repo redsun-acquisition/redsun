@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 import jsonschema
+import pydantic
 import pytest
 
 from redsun import ConfigurationError
@@ -75,3 +76,108 @@ def test_the_manifest_schema_refuses_what_is_not_a_class_path() -> None:
     jsonschema.validate({"devices": {"motor": "mylab.devices:MyMotor"}}, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"devices": {"motor": "mylab.devices.MyMotor"}}, schema)
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        {"devices": {"motor": {"class": "mylab.devices:MyMotor", "title": "Motor"}}},
+        {"stacks": {"motor": {"class": "mylab.stacks:MyStack", "title": "Motor"}}},
+        {"views": {"motor": {"class": "mylab.views:MyView", "colour": "red"}}},
+        {"views": {"motor": {"class": "mylab.views:MyView", "title": ""}}},
+        {"views": {"motor": {"description": "No class."}}},
+    ],
+    ids=["device-title", "stack-title", "unknown-key", "empty-title", "no-class"],
+)
+def test_a_manifest_entry_refuses_what_it_does_not_take(
+    manifest: dict[str, Any],
+) -> None:
+    """Refuse a manifest entry with a key its group does not take, an empty title or no class, in the model and the schema."""
+    with pytest.raises(pydantic.ValidationError):
+        PluginManifest.model_validate(manifest)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(manifest, PluginManifest.model_json_schema())
+
+
+@pytest.mark.parametrize(
+    "devices",
+    [
+        {"board": {"class": "m:Board", "suggested_service": "ioc"}},
+        {"board": {"class": "m:Board", "suggested_services": {"prefix": "ioc"}}},
+    ],
+    ids=["one", "by-keyword"],
+)
+def test_a_device_may_suggest_a_service_its_manifest_lists(
+    devices: dict[str, Any],
+) -> None:
+    """Accept a device suggesting a service the manifest lists, in the model and the schema."""
+    manifest = {"devices": devices, "services": {"ioc": {"module": "m.ioc"}}}
+
+    PluginManifest.model_validate(manifest)
+    jsonschema.validate(manifest, PluginManifest.model_json_schema())
+
+
+@pytest.mark.parametrize(
+    ("device", "message"),
+    [
+        (
+            {"suggested_service": "ioc", "suggested_services": {"prefix": "ioc"}},
+            "give suggested_service or suggested_services, not both",
+        ),
+        (
+            {"suggested_service": "gone"},
+            "device 'board' suggests service 'gone', which services does not list",
+        ),
+    ],
+    ids=["both", "unlisted"],
+)
+def test_a_device_suggestion_the_manifest_cannot_follow_is_refused(
+    device: dict[str, Any], message: str
+) -> None:
+    """Refuse a device giving both suggestion keys, or suggesting a service its manifest does not list."""
+    manifest = {
+        "devices": {"board": {"class": "m:Board", **device}},
+        "services": {"ioc": {"module": "m.ioc"}},
+    }
+
+    with pytest.raises(pydantic.ValidationError, match=re.escape(message)):
+        PluginManifest.model_validate(manifest)
+
+
+def test_the_manifest_schema_refuses_both_suggestion_keys() -> None:
+    """Refuse a device giving both suggestion keys, in the schema."""
+    device = {
+        "class": "m:Board",
+        "suggested_service": "ioc",
+        "suggested_services": {"prefix": "ioc"},
+    }
+
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"devices": {"board": device}}, PluginManifest.model_json_schema()
+        )
+
+
+def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
+    """Accept a class path and a mapping with a description and a view title, in the schema."""
+    jsonschema.validate(
+        {
+            "devices": {"motor": "mylab.devices:MyMotor"},
+            "views": {
+                "panel": {
+                    "class": "mylab.views:MyView",
+                    "title": "Panel",
+                    "description": "Buttons to step a stage.",
+                }
+            },
+        },
+        PluginManifest.model_json_schema(),
+    )
+
+
+def test_the_manifest_schema_lists_the_formats_read() -> None:
+    """Accept a manifest for a format this redsun reads, and refuse another, in the schema."""
+    schema = PluginManifest.model_json_schema()
+    jsonschema.validate({"schema_version": 1.0}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"schema_version": 2.0}, schema)

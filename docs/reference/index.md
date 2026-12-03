@@ -26,8 +26,8 @@ release notes.
 
 ### Command line
 
-- [The `redsun` command](command-line.md): its subcommands, the example session
-  it opens, the reports it prints and its exit codes
+- [The `redsun` command](command-line.md): the example session it opens, its
+  commands for tools, the reports they print and its exit codes
 
 ### Environment
 

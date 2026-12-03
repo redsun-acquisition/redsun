@@ -9,7 +9,7 @@ presenters as an HTTP API, so a page in a browser, a script or any other HTTP
 client can call their slots, read their state and follow their signals. You
 mark the members a client may use, and the session writes every route from
 them.
-[ADR 42](../explanation/decisions/0042-presenters-publish-a-remote-api.md)
+[ADR 44](../explanation/decisions/0044-presenters-publish-a-remote-api.md)
 explains the design.
 
 ## Prerequisites
@@ -160,7 +160,7 @@ The example session that `redsun` ships serves its positioner and lights the
 same way:
 
 ```bash
-redsun example --web
+redsun --example --web
 ```
 
 Its devices are simulated, so nothing outside the process moves.
