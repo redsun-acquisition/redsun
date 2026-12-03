@@ -1,4 +1,4 @@
-# 44. Presenters publish a remote API
+# 44. Publish a remote API from presenters
 
 Date: 2026-11-24
 

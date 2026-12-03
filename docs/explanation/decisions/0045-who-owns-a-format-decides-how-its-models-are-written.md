@@ -1,4 +1,4 @@
-# 45. Who owns a format decides how its models are written
+# 45. Let the owner of a format decide how its models are written
 
 Date: 2026-11-26
 

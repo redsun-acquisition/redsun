@@ -59,5 +59,5 @@ renamed name.
 - [41. A view can sit in the status bar](0041-a-view-can-sit-in-the-status-bar.md)
 - [42. Describe a component's parameters with a generated `pydantic` model](0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md)
 - [43. Make the `redsun` command print JSON for tools](0043-the-redsun-command-prints-json-for-tools.md)
-- [44. Presenters publish a remote API](0044-presenters-publish-a-remote-api.md)
-- [45. Who owns a format decides how its models are written](0045-who-owns-a-format-decides-how-its-models-are-written.md)
+- [44. Publish a remote API from presenters](0044-presenters-publish-a-remote-api.md)
+- [45. Let the owner of a format decide how its models are written](0045-who-owns-a-format-decides-how-its-models-are-written.md)
