@@ -456,6 +456,34 @@ def test_a_closed_stdin_stops_the_running_session(
     assert any("Service 'ioc' stopped with exit code 0" in line for line in lines)
 
 
+def test_a_closed_stdin_stops_a_served_web_session(
+    launchable: None, session_file: Path, tmp_path: Path
+) -> None:
+    """Stop a web session `run` serves once its stdin closes, exit 0 and stop its service."""
+    web = tmp_path / "web.yaml"
+    web.write_text(
+        session_file.read_text().replace(
+            "frontend: qt\n", "frontend: fastapi\nremote:\n  port: 0\n"
+        )
+    )
+    (tmp_path / "go").touch()
+    child, lines, reader = start_cli(web, tmp_path)
+    wait_for(
+        child,
+        lines,
+        lambda: any("Serving the API on" in line for line in lines),
+        "server",
+    )
+    assert child.stdin is not None
+
+    child.stdin.close()
+    child.wait(timeout=60)
+    reader.join(timeout=10)
+
+    assert child.returncode == 0, "".join(lines)
+    assert any("Service 'ioc' stopped with exit code 0" in line for line in lines)
+
+
 def test_a_read_error_on_stdin_stops_the_session_as_its_end_does(
     launchable: None, session_file: Path, tmp_path: Path
 ) -> None:

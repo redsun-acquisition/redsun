@@ -23,7 +23,9 @@ from redsun._cli import main, styles
 from redsun._reports import CheckReport
 from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
+from redsun.examples._core import ExampleCore
 from redsun.examples._devices import Axis, Plans
+from redsun.fastapi import FastAPISession
 from redsun.qt import QtHook, QtSession
 from redsun.qt.styles import qlementine
 from tests.sdk.helpers import kept_under
@@ -52,6 +54,20 @@ sys.modules["qtpy"] = None
 from redsun._cli import main
 
 sys.exit(main([]))
+"""
+
+WEB_WITHOUT_QT = """
+import sys
+
+sys.modules["qtpy"] = None
+from redsun.fastapi import FastAPISession
+from redsun._cli import main
+
+def stop(session):
+    sys.exit(0)
+
+FastAPISession.serve = stop
+main(["--example", "--web"])
 """
 
 BESIDE_A_BAD_PLUGIN = """
@@ -317,6 +333,67 @@ def test_a_session_that_cannot_start_is_reported_without_a_traceback(
     assert str(error) in capsys.readouterr().err
 
 
+def test_example_web_serves_the_example(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Serve a session that is both a web session and the example's core."""
+    served: list[type] = []
+
+    def record(session: FastAPISession) -> None:
+        served.append(type(session))
+        # as the real `serve` ends once the server stops
+        raise SystemExit(0)
+
+    monkeypatch.setattr(FastAPISession, "serve", record)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["--example", "--web"])
+
+    assert exited.value.code == 0
+    (cls,) = served
+    assert issubclass(cls, FastAPISession)
+    assert issubclass(cls, ExampleCore)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        (["--example", "napari", "--web"], "has no style"),
+        (["--web"], "only allowed with --example"),
+    ],
+    ids=["style", "no example"],
+)
+def test_web_is_refused_without_the_example_or_with_a_style(
+    arguments: list[str], said: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exit with 2 for `--web` given a style, or given without `--example`."""
+    with pytest.raises(SystemExit) as exited:
+        main(arguments)
+
+    assert exited.value.code == 2
+    assert said in capsys.readouterr().err
+
+
+def test_the_web_example_without_the_extra_names_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exit with 1 and name the extra to install when the web frontend cannot be imported."""
+    monkeypatch.setitem(sys.modules, "redsun.examples._web", None)
+
+    assert main(["--example", "--web"]) == 1
+    assert "redsun[fastapi]" in capsys.readouterr().err
+
+
+def test_the_web_example_needs_no_qt_binding() -> None:
+    """Serve the example in a process where no Qt binding can be imported."""
+    done = subprocess.run(
+        [sys.executable, "-c", WEB_WITHOUT_QT],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+
+
 @pytest.mark.qt
 def test_run_starts_the_session_the_files_describe(
     mock_plugin: None,
@@ -345,6 +422,29 @@ def test_run_starts_the_session_the_files_describe(
     assert exited.value.code == 0
     [config] = started
     assert config["devices"]["stage"]["axis"] == "Y"  # type: ignore[index]
+
+
+def test_run_serves_the_web_session_the_files_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Serve the session when the files name a web frontend."""
+    session = tmp_path / "session.yaml"
+    session.write_text("session: s\nfrontend: fastapi\n")
+    served: list[type] = []
+
+    def record(web: FastAPISession) -> None:
+        served.append(type(web))
+        # as the real `serve` ends once the server stops
+        raise SystemExit(0)
+
+    monkeypatch.setattr(FastAPISession, "serve", record)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["run", str(session)])
+
+    assert exited.value.code == 0
+    [cls] = served
+    assert issubclass(cls, FastAPISession)
 
 
 @pytest.mark.parametrize(

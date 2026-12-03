@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from redsun import DesktopSession, Session, __version__
+from redsun import DesktopSession, Session, WebSession, __version__
 from redsun.errors import BuildError, HookError
 
 from ._check import check_report
@@ -37,6 +37,9 @@ class CommandArguments(argparse.Namespace):
 
     example: str | None
     """The style `--example` names, an empty string for the platform's look, or `None` without `--example`."""
+
+    web: bool
+    """Whether `--example` serves the example over HTTP instead of opening a window."""
 
     command: str | None
     """The command named, such as `check`, or `None` when none is."""
@@ -94,7 +97,7 @@ def parser() -> argparse.ArgumentParser:
     cli_parser = argparse.ArgumentParser(
         prog="redsun",
         # argparse writes an optional command as if it were required
-        usage="%(prog)s [-h] [--version] [--example [STYLE]] [COMMAND ...]",
+        usage="%(prog)s [-h] [--version] [--example [STYLE] [--web]] [COMMAND ...]",
         description="Run what redsun ships.",
     )
     cli_parser.add_argument("--version", action="version", version=__version__)
@@ -109,6 +112,11 @@ def parser() -> argparse.ArgumentParser:
             f"simulated devices, in the style named ({', '.join(known)}), "
             "or in the platform's look when no style is named"
         ),
+    )
+    cli_parser.add_argument(
+        "--web",
+        action="store_true",
+        help="with --example, serve the example over HTTP instead of opening a window",
     )
     commands = cli_parser.add_subparsers(dest="command", metavar="COMMAND")
 
@@ -201,6 +209,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = cli_parser.parse_args(argv, namespace=CommandArguments())
     if arguments.example is not None and arguments.command is not None:
         cli_parser.error("argument --example: not allowed with a command")
+    if arguments.web and arguments.example is None:
+        cli_parser.error("argument --web: only allowed with --example")
+    if arguments.web and arguments.example:
+        cli_parser.error("argument --web: the example served over HTTP has no style")
+    if arguments.web:
+        return serve_example()
     if arguments.example is not None:
         return run_example(arguments.example)
     if arguments.command is None:
@@ -228,6 +242,29 @@ def run_example(style: str) -> int:
     try:
         ExampleApp(example_config(style or None)).run()
     except (BuildError, HookError, OSError) as e:
+        print(f"The example could not start. {e}", file=sys.stderr)
+        return 1
+
+
+def serve_example() -> int:
+    """Serve the example session over HTTP until Ctrl+C.
+
+    A session that starts ends the process when it stops, so this returns
+    only when the session could not start, with the exit code.
+    """
+    try:
+        # the web frontend comes with an extra, and the command exists without one
+        from redsun.examples._web import ExampleWeb  # noqa: PLC0415
+    except ImportError as e:
+        print(
+            f"Serving the example needs the web frontend, which could not be loaded ({e}). "
+            "If it is not installed, install 'redsun[fastapi]'.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        ExampleWeb().serve()
+    except (BuildError, HookError, OSError, RuntimeError) as e:
         print(f"The example could not start. {e}", file=sys.stderr)
         return 1
 
@@ -328,7 +365,7 @@ def run(arguments: CommandArguments) -> int:
             profile=arguments.profile,
             profile_dir=arguments.profile_dir,
         )
-        if not isinstance(session, DesktopSession):
+        if not isinstance(session, DesktopSession | WebSession):
             print(
                 "The session names no frontend, so it has nothing to show. Name "
                 f"one with the 'frontend' key: {', '.join(sorted(frontends()))}.",
@@ -344,6 +381,8 @@ def run(arguments: CommandArguments) -> int:
                 daemon=True,
             ).start()
             started.set()
+        if isinstance(session, WebSession):
+            session.serve()
         session.run()
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback

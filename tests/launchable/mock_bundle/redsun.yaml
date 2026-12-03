@@ -21,6 +21,7 @@ presenters:
   labelled: mock_bundle.described:LabelledPresenter
   rooted: mock_bundle.described:RootedPresenter
   unreadable: mock_bundle.described:UnreadablePresenter
+  mock-web: mock_bundle.presenters:MockWebPresenter
 
 views:
   mock-motor-view: mock_bundle.views:MockMotorView

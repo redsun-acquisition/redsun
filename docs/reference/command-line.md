@@ -12,7 +12,7 @@ sessions, which [Commands for tools](#commands-for-tools) describes.
 are not on the path.
 
 ```bash
-redsun [--version] [--example [STYLE]] [COMMAND ...]
+redsun [--version] [--example [STYLE] [--web]] [COMMAND ...]
 ```
 
 | Option | What it does |
@@ -20,6 +20,7 @@ redsun [--version] [--example [STYLE]] [COMMAND ...]
 | `--version` | prints the installed version |
 | `--example` | opens the example session in your platform's look |
 | `--example STYLE` | opens the example session in the style named: `napari` or `qlementine` |
+| `--example --web` | serves the example session over HTTP on `127.0.0.1:8000` instead of opening a window, until Ctrl+C |
 | none | prints the help, which lists the options and the commands |
 
 ## The example session
@@ -40,6 +41,16 @@ reason.
 
 It is a session like any other, named `redsun-example`, so it writes its
 [log files](log-files.md) where every session does.
+
+With `--web`, the same devices and presenters are built on
+[`FastAPISession`][redsun.fastapi.FastAPISession], with no views. The
+positioner and the lights are served as routes under `/api`, and
+`http://127.0.0.1:8000/docs` lists them;
+[How to serve a session over the web](../how-to/serve-a-session-over-the-web.md)
+explains the routes. This needs the `fastapi` extra and no Qt binding.
+Without the extra the command says which extra to install and exits with 1,
+and it exits with 1 as well when the session cannot start, such as when the
+port is in use.
 
 ::: redsun.examples.ExampleApp
     options:
@@ -195,8 +206,11 @@ empty, and at the entry's path in the second.
 `redsun run FILE...` starts a session from its files, merged in the order
 given, as [`Session.from_config`][redsun.Session.from_config] does, and the
 [frontend](../explanation/glossary.md#frontend) the files name decides what
-opens. It runs only a session that has a frontend: a file naming none exits
-with 1 and lists the frontends installed.
+opens. A Qt session opens its window. A web session, such as one naming
+`fastapi`, serves its API until Ctrl+C, as
+[`FastAPISession.serve`][redsun.fastapi.FastAPISession.serve] does, and
+exits with 0 when it stops. It runs only a session that has a frontend: a
+file naming none exits with 1 and lists the frontends installed.
 
 | Option | What it does |
 | --- | --- |
@@ -209,7 +223,8 @@ with 1 and lists the frontends installed.
 
 With `--stop-on-stdin-close`, the program that starts the session, such as
 a launcher with a stop button, stops it by closing the session's standard
-input. The session then shuts down as it does when its window closes,
+input. The session then shuts down as it does when its window closes or,
+for a web session, on Ctrl+C,
 giving back every [release](../explanation/glossary.md#release) it took, so
 the [services](../explanation/glossary.md#service) it launched stop too.
 Nobody may be there to answer, so the session asks nothing: it skips the
@@ -269,11 +284,11 @@ start. Don't parse it; read the exit code instead.
 
 | Code | When |
 | --- | --- |
-| 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of `run` was closed, or `run` stopped because its standard input closed |
-| 1 | a description or a check found a problem or something that failed, the example or `run` could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
-| 2 | an option, a style or a command `redsun` doesn't know, or a missing argument |
+| 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of `run` was closed, `run` stopped because its standard input closed, or the served example or a web session `run` serves was stopped with Ctrl+C |
+| 1 | a description or a check found a problem or something that failed, the example or `run` could not start, the extra the example needs is not installed, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
+| 2 | an option, a style or a command `redsun` doesn't know, a missing argument, or `--web` with a style or without `--example` |
 
-A Ctrl+C that nobody requested through standard input ends the process as
-interrupted, as Python ends any program: on Linux and macOS it is killed by
+A Ctrl+C that nobody requested through standard input ends a Qt session's
+process as interrupted, as Python ends any program: on Linux and macOS it is killed by
 `SIGINT`, which a shell shows as 130, and on Windows it exits with
 `0xC000013A`.
