@@ -40,11 +40,8 @@ ENTRY_MODELS: Final[dict[str, type[BaseModel]]] = {
 """The session-file model of each group's entries, whose keys every entry takes."""
 
 
-def describe_report(plugin_name: str, plugin_id: str | None = None) -> DescribeReport:
-    """Return the keys each device, presenter and view of *plugin_name* takes.
-
-    With *plugin_id*, only that entry is described.
-    """
+def describe_report(plugin_name: str) -> DescribeReport:
+    """Return the keys each device, presenter and view of *plugin_name* takes."""
     # the classes are looked up in the plugins installed now, as a build does
     installed.cache_clear()
     found = next((f for f in survey() if f.name == plugin_name), None)
@@ -57,20 +54,9 @@ def describe_report(plugin_name: str, plugin_id: str | None = None) -> DescribeR
         return report(
             plugin_name, [Problem(kind="manifest", where=plugin_name, message=message)]
         )
-    entries = [
-        (group, entry_id, listed)
-        for group, entry_id, listed in listed_entries(found.manifest)
-        if plugin_id in (None, entry_id)
-    ]
-    if plugin_id is not None and not entries:
-        message = f"{plugin_name!r} lists no device, presenter or view {plugin_id!r}"
-        where = f"{plugin_name}.{plugin_id}"
-        return report(
-            plugin_name, [Problem(kind="manifest", where=where, message=message)]
-        )
     problems: list[Problem] = []
     components: list[Described] = []
-    for group, entry_id, listed in entries:
+    for group, entry_id, listed in listed_entries(found.manifest):
         component, found_problems = described(plugin_name, group, entry_id, listed)
         components.append(component)
         problems.extend(found_problems)

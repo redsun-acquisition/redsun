@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import json
+import argparse
 import os
 import stat
+import sys
 import threading
 from contextlib import suppress
+from functools import partial
 from importlib.resources import files
-from pathlib import Path  # noqa: TC003
-from typing import Annotated, Any
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-import typer
 import yaml
 
 from redsun import DesktopSession, Session, __version__
@@ -20,16 +21,45 @@ from redsun.errors import BuildError, HookError
 from ._check import check_report
 from ._config import frontends
 from ._describe import describe_report
-from ._reports import GROUPS, CheckReport, DescribeReport, plugins_report
-from .session._profile import ProfileKind  # noqa: TC001
+from ._reports import plugins_report
+from .session._profile import PROFILE_KINDS
 
-app = typer.Typer(
-    name="redsun",
-    add_completion=False,
-    rich_markup_mode=None,
-    pretty_exceptions_enable=False,
-)
-"""The `redsun` command, one function for each of its commands."""
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from ._reports import Report
+    from .session._profile import ProfileKind
+
+
+class CommandArguments(argparse.Namespace):
+    """The parsed arguments of the `redsun` command."""
+
+    example: str | None
+    """The style `--example` names, an empty string for the platform's look, or `None` without `--example`."""
+
+    command: str | None
+    """The command named, such as `check`, or `None` when none is."""
+
+    handler: Callable[[CommandArguments], int]
+    """The function that runs the command named and returns the exit code."""
+
+    files: list[Path]
+    """The session files `check` and `run` merge, in the order given."""
+
+    plugin: str
+    """The plugin `describe` describes, as a session file names it."""
+
+    log_level: str | None
+    """The level `run` sets on the `redsun` logger, such as `DEBUG`; left as it is when `None`."""
+
+    profile: ProfileKind | None
+    """Whether `run` profiles the session's start or its whole run; no profile when `None`."""
+
+    profile_dir: Path | None
+    """The folder `run` writes the profile to, keeping every run; beside the logs, with the most recent runs kept, when `None`."""
+
+    stop_on_stdin_close: bool
+    """Whether `run` shuts the session down when its standard input closes."""
 
 
 def styles() -> list[str]:
@@ -42,240 +72,176 @@ def styles() -> list[str]:
     return sorted(yaml.safe_load(text).get("hooks", {}))
 
 
-STYLES = styles()
-
-
-def print_version(wanted: bool) -> None:
-    """Print the installed version and end the command, if *wanted*."""
-    if wanted:
-        typer.echo(__version__)
-        raise typer.Exit
-
-
-def known_style(name: str | None) -> str | None:
-    """Return *name* if it is `None` or the short name of a style.
+def example_style(known: Sequence[str], name: str) -> str:
+    """Return *name* if it is empty or one of *known*.
 
     Raises
     ------
-    typer.BadParameter
+    argparse.ArgumentTypeError
         If it is neither, listing the styles.
     """
-    if name is not None and name not in STYLES:
-        raise typer.BadParameter(
-            f"no style named {name!r}; choose from {', '.join(STYLES)}"
+    if name and name not in known:
+        raise argparse.ArgumentTypeError(
+            f"no style named {name!r}; choose from {', '.join(known)}"
         )
     return name
 
 
-@app.callback(invoke_without_command=True)
-def redsun(
-    context: typer.Context,
-    version: Annotated[
-        bool,
-        typer.Option(
-            "--version",
-            callback=print_version,
-            is_eager=True,
-            help="Print the installed version and exit.",
+def parser() -> argparse.ArgumentParser:
+    """Return the parser of the `redsun` command."""
+    known = styles()
+    cli_parser = argparse.ArgumentParser(
+        prog="redsun", description="Run what redsun ships."
+    )
+    cli_parser.add_argument("--version", action="version", version=__version__)
+    cli_parser.add_argument(
+        "--example",
+        nargs="?",
+        const="",
+        type=partial(example_style, known),
+        metavar="STYLE",
+        help=(
+            "open the example session, every built-in component over "
+            f"simulated devices, in the style named ({', '.join(known)}), "
+            "or in the platform's look when no style is named"
         ),
-    ] = False,
-) -> None:
-    """Run what redsun ships."""
-    if context.invoked_subcommand is None:
-        # typer's own help for no argument exits with 2, as for a mistake
-        typer.echo(context.get_help())
+    )
+    commands = cli_parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    listing = commands.add_parser(
+        "plugins", help="print the installed plugins and what each one offers, as JSON"
+    )
+    listing.set_defaults(handler=plugins)
+
+    describing = commands.add_parser(
+        "describe",
+        help="print the keys each device, presenter and view of a plugin takes, as JSON",
+    )
+    describing.add_argument(
+        "plugin", metavar="PLUGIN", help="the plugin, as a session file names it"
+    )
+    describing.set_defaults(handler=describe)
+
+    checking = commands.add_parser(
+        "check",
+        help=(
+            "print whether the session the files describe would build, "
+            "without building it, as JSON"
+        ),
+    )
+    add_files(checking)
+    checking.set_defaults(handler=check)
+
+    running = commands.add_parser(
+        "run", help="run the session the files describe, with the frontend they name"
+    )
+    add_files(running)
+    running.add_argument(
+        "--log-level",
+        metavar="LEVEL",
+        help="the level the session logs at, such as DEBUG",
+    )
+    running.add_argument(
+        "--profile",
+        choices=PROFILE_KINDS,
+        help="profile the session's start, or its whole run",
+    )
+    running.add_argument(
+        "--profile-dir",
+        type=Path,
+        metavar="PATH",
+        help="the folder the profile is written to",
+    )
+    running.add_argument(
+        "--stop-on-stdin-close",
+        action="store_true",
+        help=(
+            "shut the session down when standard input, which must be a "
+            "pipe or a socket, closes. A stop during the service start "
+            "waits for it, up to each service's startup_timeout (15 s by "
+            "default), then takes up to the stop_timeout of each service "
+            "(10 s per step by default) plus each component's shutdown"
+        ),
+    )
+    running.set_defaults(handler=run)
+    return cli_parser
 
 
-@app.command()
-def example(
-    style: Annotated[
-        str | None,
-        typer.Argument(
-            callback=known_style,
-            metavar="STYLE",
-            show_default=False,
-            help=(
-                f"The style to open it in ({', '.join(STYLES)}); "
-                "the platform's look when none is named."
-            ),
-        ),
-    ] = None,
-) -> None:
-    """Open the example session, every built-in component over simulated devices."""
+def add_files(command: argparse.ArgumentParser) -> None:
+    """Give *command* the session files it merges."""
+    command.add_argument(
+        "files",
+        nargs="+",
+        type=Path,
+        metavar="FILE",
+        help="the session files, merged in the order given",
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the `redsun` command with *argv*, the process's arguments for `None`, and return the exit code."""
+    cli_parser = parser()
+    arguments = cli_parser.parse_args(argv, namespace=CommandArguments())
+    if arguments.example is not None:
+        return run_example(arguments.example)
+    if arguments.command is None:
+        cli_parser.print_help()
+        return 0
+    return arguments.handler(arguments)
+
+
+def run_example(style: str) -> int:
+    """Run the example session in *style*, the platform's look for an empty name.
+
+    A session that starts ends the process when its window closes, so this
+    returns only when the session could not start, with the exit code.
+    """
     try:
         # a Qt binding comes with an extra, and the command exists without one
         from redsun.examples import ExampleApp, example_config  # noqa: PLC0415
     except ImportError as e:
-        typer.echo(
+        print(
             f"The example needs a window, and a Qt binding could not be loaded ({e}). "
             "If none is installed, install 'redsun[pyqt]' or 'redsun[pyside]'.",
-            err=True,
+            file=sys.stderr,
         )
-        raise typer.Exit(1) from e
+        return 1
     try:
-        ExampleApp(example_config(style)).run()
+        ExampleApp(example_config(style or None)).run()
     except (BuildError, HookError, OSError) as e:
-        typer.echo(f"The example could not start. {e}", err=True)
-        raise typer.Exit(1) from e
+        print(f"The example could not start. {e}", file=sys.stderr)
+        return 1
 
 
-@app.command()
-def plugins(
-    as_json: Annotated[
-        bool, typer.Option("--json", help="Print the report as JSON.")
-    ] = False,
-) -> None:
-    """List the installed plugins and what each one offers."""
-    report = plugins_report()
-    if as_json:
-        typer.echo(report.to_json())
-        return
-    for plugin in report.plugins:
-        source = " ".join(filter(None, (plugin.distribution, plugin.version)))
-        typer.echo(f"{plugin.plugin_name} ({source})" if source else plugin.plugin_name)
-        for group in GROUPS:
-            ids = [entry.plugin_id for entry in plugin.entries if entry.group == group]
-            if ids:
-                typer.echo(f"  {group}: {', '.join(ids)}")
-    if report.problems:
-        typer.echo("Skipped:")
-        for problem in report.problems:
-            typer.echo(f"  {problem.where}: {problem.message}")
+def print_report(report: Report) -> None:
+    """Print *report* on standard output as UTF-8 JSON, whatever the console's encoding."""
+    sys.stdout.flush()
+    sys.stdout.buffer.write(report.to_json().encode("utf-8") + b"\n")
+    sys.stdout.buffer.flush()
 
 
-@app.command()
-def check(
-    files: Annotated[
-        list[Path],
-        typer.Argument(
-            help="The session files, merged in the order given.",
-            metavar="FILE",
-            show_default=False,
-        ),
-    ],
-    as_json: Annotated[
-        bool, typer.Option("--json", help="Print the report as JSON.")
-    ] = False,
-) -> None:
-    """Check whether the session the files describe would build, without building it."""
-    report = check_report(files)
-    if as_json:
-        typer.echo(report.to_json())
-    else:
-        print_check(report)
+def plugins(arguments: CommandArguments) -> int:
+    """Print the installed plugins and what each one offers, and return 0."""
+    print_report(plugins_report())
+    return 0
+
+
+def describe(arguments: CommandArguments) -> int:
+    """Print the keys each device, presenter and view of a plugin takes, and return 1 on a problem or a failure."""
+    report = describe_report(arguments.plugin)
+    print_report(report)
+    failed = any(c.status == "failed" for c in report.components)
+    return 1 if report.problems or failed else 0
+
+
+def check(arguments: CommandArguments) -> int:
+    """Print whether the session the files describe would build, and return 1 on a problem or a failure."""
+    report = check_report(arguments.files)
+    print_report(report)
     failed = any(c.status == "failed" for c in report.components) or any(
         lookup.status == "failed" for lookup in report.lookups
     )
-    if report.problems or failed:
-        raise typer.Exit(1)
-
-
-def print_check(report: CheckReport) -> None:
-    """Print *report* one line per record, each section only when it has any."""
-    if report.problems:
-        typer.echo("problems:")
-        for problem in report.problems:
-            typer.echo(f"  {problem.where}: {problem.message}")
-    if report.components:
-        typer.echo("components:")
-        for component in report.components:
-            source = ", ".join(
-                filter(
-                    None,
-                    (
-                        component.plugin_name
-                        and f"{component.plugin_name}:{component.plugin_id}",
-                        component.class_path,
-                    ),
-                )
-            )
-            line = f"  {component.status:<10} {component.group:<10} {component.name}"
-            line += f"   ({source})" if source else ""
-            typer.echo(line + (f" - {component.reason}" if component.reason else ""))
-    if report.lookups:
-        typer.echo("lookups:")
-        for lookup in report.lookups:
-            line = f"  {lookup.status:<10} {lookup.section:<10} {lookup.name}"
-            typer.echo(line + (f" - {lookup.reason}" if lookup.reason else ""))
-    typer.echo("not checked:")
-    typer.echo(f"  {', '.join(report.skipped)}")
-
-
-@app.command()
-def describe(
-    plugin: Annotated[
-        str, typer.Argument(help="The plugin, as a session file names it.")
-    ],
-    plugin_id: Annotated[
-        str | None,
-        typer.Argument(
-            help="One device, presenter or view of the plugin; all of them when left out.",
-            metavar="ID",
-            show_default=False,
-        ),
-    ] = None,
-    as_json: Annotated[
-        bool, typer.Option("--json", help="Print the report as JSON.")
-    ] = False,
-) -> None:
-    """Describe the keys each device, presenter and view of a plugin takes."""
-    report = describe_report(plugin, plugin_id)
-    if as_json:
-        typer.echo(report.to_json())
-    else:
-        print_describe(report)
-    if report.problems or any(c.status == "failed" for c in report.components):
-        raise typer.Exit(1)
-
-
-def kind_of(schema: dict[str, Any]) -> str:
-    """Return the type a JSON Schema allows, in a few words."""
-    if "enum" in schema:
-        return "one of " + ", ".join(map(str, schema["enum"]))
-    if "type" in schema:
-        return str(schema["type"])
-    if "anyOf" in schema:
-        return " or ".join(kind_of(part) for part in schema["anyOf"])
-    if "$ref" in schema:
-        return str(schema["$ref"]).rsplit("/", 1)[-1]
-    return "any"
-
-
-def print_describe(report: DescribeReport) -> None:
-    """Print *report* as one block per component, then its problems."""
-    typer.echo(report.plugin_name)
-    for component in report.components:
-        typer.echo(
-            f"  {component.group}/{component.plugin_id} ({component.class_path})"
-        )
-        if component.status == "failed":
-            typer.echo(f"    failed: {component.reason}")
-            continue
-        schema = component.json_schema or {}
-        required = set(schema.get("required", []))
-        from_service = {
-            way["required"][0]
-            for item in schema.get("allOf", [])
-            for way in item["anyOf"][:1]
-        }
-        for key, value in schema.get("properties", {}).items():
-            if key in ("plugin_name", "plugin_id"):
-                continue
-            line = f"    {key}: {kind_of(value)}"
-            if "default" in value:
-                line += f" = {json.dumps(value['default'])}"
-            elif key in from_service:
-                line += ", required, or from a service"
-            else:
-                line += ", required" if key in required else ", optional"
-            typer.echo(line)
-        if component.session:
-            filled = ", ".join(f"{p.name} ({p.type})" for p in component.session)
-            typer.echo(f"    the session fills: {filled}")
-    if report.problems:
-        typer.echo("problems:")
-        for problem in report.problems:
-            typer.echo(f"  {problem.where}: {problem.message}")
+    return 1 if report.problems or failed else 0
 
 
 def stdin_is_pipe() -> bool:
@@ -305,77 +271,32 @@ def stop_when_stdin_closes(
     session.request_stop()
 
 
-# typer reads the annotations at runtime, so `Path` and `ProfileKind` are real imports
-@app.command()
-def run(
-    files: Annotated[
-        list[Path],
-        typer.Argument(
-            metavar="FILE",
-            show_default=False,
-            help="The session files, merged in the order given.",
-        ),
-    ],
-    log_level: Annotated[
-        str | None,
-        typer.Option(help="The level the session logs at, such as DEBUG."),
-    ] = None,
-    profile: Annotated[
-        ProfileKind | None,
-        typer.Option(help="Profile the session's start, or its whole run."),
-    ] = None,
-    profile_dir: Annotated[
-        Path | None,
-        typer.Option(help="The folder the profile is written to."),
-    ] = None,
-    mock: Annotated[
-        bool, typer.Option("--mock", help="Connect every device to a simulation.")
-    ] = False,
-    strict: Annotated[
-        bool,
-        typer.Option("--strict", help="Stop when a component fails to build."),
-    ] = False,
-    stop_on_stdin_close: Annotated[
-        bool,
-        typer.Option(
-            "--stop-on-stdin-close",
-            help=(
-                "Shut the session down when standard input, which must be a "
-                "pipe or a socket, closes. A stop during the service start "
-                "waits for it, up to each service's startup_timeout (15 s by "
-                "default), then takes up to the stop_timeout of each service "
-                "(10 s per step by default) plus each component's shutdown."
-            ),
-        ),
-    ] = False,
-) -> None:
-    """Run the session the files describe, with the frontend they name."""
-    if stop_on_stdin_close and not stdin_is_pipe():
-        typer.echo(
+def run(arguments: CommandArguments) -> int:
+    """Run the session the files describe, with the frontend they name, and return the exit code."""
+    if arguments.stop_on_stdin_close and not stdin_is_pipe():
+        print(
             "--stop-on-stdin-close needs standard input to be a pipe or a "
             "socket from the program that starts the session; it is a "
             "terminal, a file, the null device or missing.",
-            err=True,
+            file=sys.stderr,
         )
-        raise typer.Exit(1)
+        return 1
     requested = threading.Event()
-    sources: list[Path | dict[str, bool]] = [*files]
-    if mock:
-        sources.append({"mock": True})
-    if strict:
-        sources.append({"strict": True})
     try:
         session = Session.from_config(
-            sources, log_level=log_level, profile=profile, profile_dir=profile_dir
+            arguments.files,
+            log_level=arguments.log_level,
+            profile=arguments.profile,
+            profile_dir=arguments.profile_dir,
         )
         if not isinstance(session, DesktopSession):
-            typer.echo(
+            print(
                 "The session names no frontend, so it has nothing to show. Name "
                 f"one with the 'frontend' key: {', '.join(sorted(frontends()))}.",
-                err=True,
+                file=sys.stderr,
             )
-            raise typer.Exit(1)
-        if stop_on_stdin_close:
+            return 1
+        if arguments.stop_on_stdin_close:
             started = threading.Event()
             threading.Thread(
                 target=stop_when_stdin_closes,
@@ -388,10 +309,11 @@ def run(
     # a bad file or a failed build raises one of these; anything else is a bug,
     # and catching `Exception` would print it as one line and hide its traceback
     except (BuildError, HookError, ImportError, OSError, TypeError, ValueError) as e:
-        typer.echo(f"The session could not start. {e}", err=True)
-        raise typer.Exit(1) from e
+        print(f"The session could not start. {e}", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         # the stop asked for while the session was building; a Ctrl+C
         # nobody asked for through stdin ends as before
         if not requested.is_set():
             raise
+    return 0

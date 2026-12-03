@@ -33,7 +33,7 @@ from unittest import mock
 
 from qtpy.QtCore import QTimer
 
-from redsun._cli import app
+from redsun._cli import main
 from redsun.qt import QtSession
 
 shown = QtSession.show
@@ -62,13 +62,15 @@ with (
     mock.patch("redsun._manifest.entry_points", return_value=[entry]),
     mock.patch("redsun._manifest.files", side_effect=lambda _: Path(sys.argv[1])),
 ):
-    app(["run", "--stop-on-stdin-close", sys.argv[2]])
+    sys.exit(main(["run", "--stop-on-stdin-close", sys.argv[2]]))
 """
 
 REFUSED = """
-from redsun._cli import app
+import sys
 
-app(["run", "--stop-on-stdin-close", "missing.yaml"])
+from redsun._cli import main
+
+sys.exit(main(["run", "--stop-on-stdin-close", "missing.yaml"]))
 """
 
 SERVICE_START = """
