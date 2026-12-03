@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from redsun._reports import FORMAT, CheckReport, Component, report_schemas
+from redsun._reports import CheckReport, Component, report_schemas
 
 SCHEMAS = Path(__file__).parent.parent.parent / "schemas"
 
@@ -22,12 +22,18 @@ def test_the_committed_schema_is_the_one_the_models_produce(name: str) -> None:
     )
 
 
+@pytest.mark.parametrize("name", sorted(report_schemas()))
+def test_every_key_of_a_report_is_required_in_its_schema(name: str) -> None:
+    """Require every top-level key of a report, so a generated reader makes none optional."""
+    schema = report_schemas()[name]
+
+    assert set(schema["required"]) == set(schema["properties"])
+    assert all("default" not in key for key in schema["properties"].values())
+
+
 def test_a_check_report_prints_a_component_s_class_under_the_key_class() -> None:
     """Print a component's class path under `class`, as the session file writes it."""
     report = CheckReport(
-        redsun="0",
-        format=FORMAT,
-        problems=[],
         components=[
             Component.model_validate(
                 {
@@ -40,7 +46,6 @@ def test_a_check_report_prints_a_component_s_class_under_the_key_class() -> None
                 }
             )
         ],
-        lookups=[],
         skipped=[],
     )
 

@@ -4,14 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from redsun import __version__
 
 from ._manifest import survey
-
-FORMAT: Final = 1
-"""The format of the reports, raised when a key is removed or changes meaning."""
 
 DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 """The JSON Schema dialect the schemas of the reports are written in."""
@@ -96,13 +93,12 @@ class Plugin(BaseModel, frozen=True, use_attribute_docstrings=True):
 class Report(BaseModel, frozen=True, use_attribute_docstrings=True):
     """What every report of the `redsun` command starts with."""
 
-    redsun: str
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    redsun_version: str = Field(default_factory=lambda: __version__)
     """The version of `redsun` that wrote the report."""
 
-    format: int
-    """The value of `FORMAT` when the report was written."""
-
-    problems: list[Problem]
+    problems: list[Problem] = Field(default_factory=list)
     """What the command found wrong, empty when nothing is."""
 
     def to_json(self) -> str:
@@ -154,10 +150,10 @@ class Lookup(BaseModel, frozen=True, use_attribute_docstrings=True):
 class CheckReport(Report, frozen=True):
     """Whether a session file would build, found without building it."""
 
-    components: list[Component]
+    components: list[Component] = Field(default_factory=list)
     """Each declared component, service and hook provider."""
 
-    lookups: list[Lookup]
+    lookups: list[Lookup] = Field(default_factory=list)
     """Each name in `layout`, `wiring`, `pairs` and the stacks."""
 
     skipped: list[str]
@@ -167,7 +163,7 @@ class CheckReport(Report, frozen=True):
 class PluginsReport(Report, frozen=True):
     """The installed plugins and what each one offers."""
 
-    plugins: list[Plugin]
+    plugins: list[Plugin] = Field(default_factory=list)
     """The plugins whose manifest loaded, in the order they were found."""
 
 
@@ -208,7 +204,7 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     Absent when its class cannot be imported or its signature read.
     """
 
-    session: list[SessionParameter] = []
+    session: list[SessionParameter] = Field(default_factory=list)
     """The constructor parameters the session fills by their type."""
 
     suggested_services: dict[str, str] | None = None
@@ -231,7 +227,7 @@ class DescribeReport(Report, frozen=True):
     plugin_name: str
     """The plugin described."""
 
-    components: list[Described]
+    components: list[Described] = Field(default_factory=list)
     """Its devices, presenters and views, in the order of the manifest's groups."""
 
 
@@ -269,9 +265,7 @@ def plugins_report() -> PluginsReport:
                 entries=entries,
             )
         )
-    return PluginsReport(
-        redsun=__version__, format=FORMAT, problems=problems, plugins=plugins
-    )
+    return PluginsReport(problems=problems, plugins=plugins)
 
 
 def report_schemas() -> dict[str, dict[str, Any]]:

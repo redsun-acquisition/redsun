@@ -8,13 +8,11 @@ from typing import TYPE_CHECKING, Any, Final, get_args
 from pydantic import BaseModel, PydanticUserError, create_model
 from pydantic.json_schema import PydanticJsonSchemaWarning
 
-from redsun import __version__
 from redsun.errors import PluginError
 
 from ._config import DeviceEntry, PresenterEntry, ViewEntry
 from ._manifest import ListedDevice, survey
 from ._reports import (
-    FORMAT,
     Described,
     DescribedGroup,
     DescribeReport,
@@ -51,8 +49,9 @@ def describe_report(plugin_name: str) -> DescribeReport:
             if found is not None
             else f"no installed plugin is named {plugin_name!r}"
         )
-        return report(
-            plugin_name, [Problem(kind="manifest", where=plugin_name, message=message)]
+        return DescribeReport(
+            plugin_name=plugin_name,
+            problems=[Problem(kind="manifest", where=plugin_name, message=message)],
         )
     problems: list[Problem] = []
     components: list[Described] = []
@@ -60,21 +59,8 @@ def describe_report(plugin_name: str) -> DescribeReport:
         component, found_problems = described(plugin_name, group, entry_id, listed)
         components.append(component)
         problems.extend(found_problems)
-    return report(plugin_name, problems, components)
-
-
-def report(
-    plugin_name: str,
-    problems: list[Problem],
-    components: list[Described] | None = None,
-) -> DescribeReport:
-    """Return a report of *plugin_name* holding *problems* and *components*."""
     return DescribeReport(
-        redsun=__version__,
-        format=FORMAT,
-        problems=problems,
-        plugin_name=plugin_name,
-        components=components or [],
+        plugin_name=plugin_name, problems=problems, components=components
     )
 
 

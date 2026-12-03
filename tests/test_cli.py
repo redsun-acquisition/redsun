@@ -218,7 +218,8 @@ def test_plugins_reports_what_each_installed_plugin_offers(
     assert main(["plugins"]) == 0
 
     report = json.loads(capsys.readouterr().out)
-    assert report["redsun"] == __version__
+    assert report["redsun_version"] == __version__
+    assert "format" not in report and "redsun" not in report
     assert report["problems"] == []
     [plugin] = report["plugins"]
     assert plugin["plugin_name"] == "mock-bundle"

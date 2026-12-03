@@ -143,15 +143,10 @@
   },
   "description": "The installed plugins and what each one offers.",
   "properties": {
-    "redsun": {
+    "redsun_version": {
       "description": "The version of `redsun` that wrote the report.",
-      "title": "Redsun",
+      "title": "Redsun Version",
       "type": "string"
-    },
-    "format": {
-      "description": "The value of `FORMAT` when the report was written.",
-      "title": "Format",
-      "type": "integer"
     },
     "problems": {
       "description": "What the command found wrong, empty when nothing is.",
@@ -171,8 +166,7 @@
     }
   },
   "required": [
-    "redsun",
-    "format",
+    "redsun_version",
     "problems",
     "plugins"
   ],

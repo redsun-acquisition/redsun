@@ -10,7 +10,6 @@ import yaml
 from pydantic import PydanticUserError, ValidationError
 from pydantic_core import to_json
 
-from redsun import __version__
 from redsun.errors import ConfigurationError, PluginError
 from redsun.path_provider import PATH_PROVIDER_PORT, SessionPathProvider
 
@@ -18,7 +17,7 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import FORMAT, SKIPPED, CheckReport, Component, Lookup, Problem
+from ._reports import SKIPPED, CheckReport, Component, Lookup, Problem
 from ._structural import without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
@@ -59,17 +58,26 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         ValueError,
         yaml.YAMLError,
     ) as e:
-        return report([*problems, Problem(kind="session", where=where, message=str(e))])
+        return CheckReport(
+            problems=[*problems, Problem(kind="session", where=where, message=str(e))],
+            skipped=list(SKIPPED),
+        )
     try:
         config = session._read()
     except ConfigurationError as e:
-        return report([*problems, *value_problems(e)])
+        return CheckReport(
+            problems=[*problems, *value_problems(e)], skipped=list(SKIPPED)
+        )
     # RuntimeError covers HookError and the missing packages of a catalog
     except (ImportError, RuntimeError, TypeError, ValueError) as e:
-        return report([*problems, Problem(kind="session", where=where, message=str(e))])
+        return CheckReport(
+            problems=[*problems, Problem(kind="session", where=where, message=str(e))],
+            skipped=list(SKIPPED),
+        )
     found, decided = constructor_findings(session, config)
-    return report(
-        [*problems, *found],
+    return CheckReport(
+        problems=[*problems, *found],
+        skipped=list(SKIPPED),
         components=list(components(session, config, decided)),
         lookups=[
             *layout_lookups(session),
@@ -77,23 +85,6 @@ def check_report(files: Sequence[Source]) -> CheckReport:
             *pair_lookups(session, config),
             *stack_lookups(session),
         ],
-    )
-
-
-def report(
-    problems: list[Problem],
-    *,
-    components: list[Component] | None = None,
-    lookups: list[Lookup] | None = None,
-) -> CheckReport:
-    """Return a report of *problems* and, when reading went through, its records."""
-    return CheckReport(
-        redsun=__version__,
-        format=FORMAT,
-        problems=problems,
-        components=components or [],
-        lookups=lookups or [],
-        skipped=list(SKIPPED),
     )
 
 
