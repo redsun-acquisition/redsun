@@ -5,7 +5,8 @@ devices:
   prefixed: mock_bundle.described:PrefixedDevice
   served:
     class: mock_bundle.described:PrefixedDevice
-    suggested_service: stand-in
+    suggested_services:
+      prefix: stand-in
   served-stage:
     class: mock_bundle.devices:MockStage
     suggested_services:

@@ -78,7 +78,7 @@ def described(
         "class": listed.class_path,
     }
     if isinstance(listed, ListedDevice):
-        record["suggested_services"] = listed.suggestions()
+        record["suggested_services"] = listed.suggested_services or {}
     try:
         cls = resolve(plugin_name, plugin_id, group)
         if cls is None:

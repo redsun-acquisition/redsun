@@ -180,9 +180,7 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     Each is given by the constructor keyword whose value its prefix fills, and
     is the id of a service under the same plugin's `services`, not a session
-    key. A manifest's `suggested_service` is given under `prefix`, which a
-    session file links as `service` or as `services: {prefix: ...}`. Absent
-    on a presenter and a view.
+    key. Absent on a presenter and a view.
     """
 
     notes: dict[str, str] | None = None

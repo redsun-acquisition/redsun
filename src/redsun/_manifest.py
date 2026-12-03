@@ -126,35 +126,14 @@ class ListedView(ListedClass):
     """The text the window shows for the view, unless the session gives one."""
 
 
-class ListedDevice(
-    ListedClass,
-    json_schema_extra={
-        "not": {"required": ["suggested_service", "suggested_services"]}
-    },
-):
+class ListedDevice(ListedClass):
     """A device class a manifest lists."""
-
-    suggested_service: str | None = None
-    """The id under `services` of the service the plugin ships for the device."""
 
     suggested_services: dict[str, str] | None = None
     """The ids under `services` of the services the plugin ships for the device.
 
     Each is given by the constructor keyword its prefix fills.
     """
-
-    @model_validator(mode="after")
-    def one_suggestion(self) -> Self:
-        """Refuse a device giving both ways of suggesting its services."""
-        if self.suggested_service is not None and self.suggested_services is not None:
-            raise ValueError("give suggested_service or suggested_services, not both")
-        return self
-
-    def suggestions(self) -> dict[str, str]:
-        """Return the suggested service ids by keyword, `suggested_service` under `prefix`."""
-        if self.suggested_service is not None:
-            return {"prefix": self.suggested_service}
-        return dict(self.suggested_services or {})
 
 
 Listed = Annotated[
@@ -234,7 +213,7 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     def suggested_services_listed(self) -> Self:
         """Refuse a device suggesting a service this manifest does not list."""
         for device_id, device in self.devices.items():
-            for service_id in device.suggestions().values():
+            for service_id in (device.suggested_services or {}).values():
                 if service_id not in self.services:
                     raise ValueError(
                         f"device {device_id!r} suggests service {service_id!r}, "
