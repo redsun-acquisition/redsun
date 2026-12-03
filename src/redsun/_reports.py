@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal, get_args
+import logging
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Final, Literal, get_args
 
 from pydantic import BaseModel, Field
 
 from redsun import __version__
 
 from ._manifest import survey
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 FORMAT: Final = 1
 """The format of the reports, raised when a key is removed or changes meaning."""
@@ -233,6 +238,21 @@ class DescribeReport(Report, frozen=True):
 
     components: list[Described]
     """Its devices, presenters and views, in the order of the manifest's groups."""
+
+
+@contextmanager
+def quiet_logs() -> Generator[None, None, None]:
+    """Raise the `redsun` logger above `ERROR` for the block, and put its level back after.
+
+    A report holds the failures it finds, so they are not logged as well.
+    """
+    logger = logging.getLogger("redsun")
+    level = logger.level
+    logger.setLevel(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        logger.setLevel(level)
 
 
 def plugins_report() -> PluginsReport:

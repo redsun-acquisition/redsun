@@ -108,32 +108,34 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = cli_parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    listing = commands.add_parser(
-        "plugins", help="print the installed plugins and what each one offers, as JSON"
+    add_command(
+        commands,
+        "plugins",
+        "print the installed plugins and what each one offers, as JSON",
+        plugins,
     )
-    listing.set_defaults(handler=plugins)
-
-    describing = commands.add_parser(
+    describing = add_command(
+        commands,
         "describe",
-        help="print the keys each device, presenter and view of a plugin takes, as JSON",
+        "print the keys each device, presenter and view of a plugin takes, as JSON",
+        describe,
     )
     describing.add_argument(
         "plugin", metavar="PLUGIN", help="the plugin, as a session file names it"
     )
-    describing.set_defaults(handler=describe)
-
-    checking = commands.add_parser(
+    checking = add_command(
+        commands,
         "check",
-        help=(
-            "print whether the session the files describe would build, "
-            "without building it, as JSON"
-        ),
+        "print whether the session the files describe would build, "
+        "without building it, as JSON",
+        check,
     )
     add_files(checking)
-    checking.set_defaults(handler=check)
-
-    running = commands.add_parser(
-        "run", help="run the session the files describe, with the frontend they name"
+    running = add_command(
+        commands,
+        "run",
+        "run the session the files describe, with the frontend they name",
+        run,
     )
     add_files(running)
     running.add_argument(
@@ -163,8 +165,19 @@ def parser() -> argparse.ArgumentParser:
             "(10 s per step by default) plus each component's shutdown"
         ),
     )
-    running.set_defaults(handler=run)
     return cli_parser
+
+
+def add_command(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    text: str,
+    handler: Callable[[CommandArguments], int],
+) -> argparse.ArgumentParser:
+    """Add the command *name*, which *handler* runs, saying *text* in the list of commands and in its own help."""
+    command = commands.add_parser(name, help=text, description=text)
+    command.set_defaults(handler=handler)
+    return command
 
 
 def add_files(command: argparse.ArgumentParser) -> None:
@@ -182,6 +195,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the `redsun` command with *argv*, the process's arguments for `None`, and return the exit code."""
     cli_parser = parser()
     arguments = cli_parser.parse_args(argv, namespace=CommandArguments())
+    if arguments.example is not None and arguments.command is not None:
+        cli_parser.error("argument --example: not allowed with a command")
     if arguments.example is not None:
         return run_example(arguments.example)
     if arguments.command is None:

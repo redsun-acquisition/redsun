@@ -25,6 +25,7 @@ from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
 from redsun.qt import QtHook, QtSession
 from redsun.qt.styles import qlementine
+from tests.sdk.helpers import kept_under
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -52,7 +53,35 @@ from redsun._cli import main
 sys.exit(main([]))
 """
 
-MOCK_BUNDLE = Path(__file__).parent / "launchable" / "mock_bundle"
+BESIDE_A_BAD_PLUGIN = """
+import sys
+from importlib.metadata import EntryPoint
+from pathlib import Path
+from unittest import mock
+
+from redsun._cli import main
+
+bad, good = Path(sys.argv[1]), Path(sys.argv[2])
+entries = []
+for name in ("mock-bundle", "bad-bundle"):
+    entry = mock.Mock(spec=EntryPoint)
+    entry.name = name
+    entry.value = "redsun.yaml"
+    entry.dist = None
+    entries.append(entry)
+with (
+    mock.patch("redsun._manifest.entry_points", return_value=entries),
+    mock.patch(
+        "redsun._manifest.files",
+        side_effect=lambda package: bad if package == "bad_bundle" else good,
+    ),
+):
+    sys.exit(main(sys.argv[3:]))
+"""
+
+LAUNCHABLE = Path(__file__).parent / "launchable"
+
+MOCK_BUNDLE = LAUNCHABLE / "mock_bundle"
 
 CONFIGS = Path(__file__).parent / "configs"
 
@@ -519,3 +548,73 @@ def test_a_report_is_written_as_utf_8_whatever_the_console_encoding(
 
     assert done.returncode == 1, done.stderr
     assert "séance" in str(json.loads(done.stdout.decode("utf-8")))
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["plugins"], ["describe", "mock-bundle"], ["check", "session.yaml"]],
+    ids=["plugins", "describe", "check"],
+)
+def test_a_report_is_all_its_command_prints_beside_a_plugin_that_fails_to_load(
+    arguments: list[str], tmp_path: Path
+) -> None:
+    """Print the report alone on standard output, though an invalid manifest is logged beside it."""
+    (tmp_path / "redsun.yaml").write_text("widgets: {}\n")
+    (tmp_path / "session.yaml").write_text("session: s\n")
+    paths = [str(LAUNCHABLE), *filter(None, [os.environ.get("PYTHONPATH")])]
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            kept_under(tmp_path) + BESIDE_A_BAD_PLUGIN,
+            str(tmp_path),
+            str(MOCK_BUNDLE),
+            *arguments,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(paths)},
+    )
+
+    json.loads(done.stdout)
+
+
+@pytest.mark.qt
+def test_the_example_refuses_a_command_after_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exit with 2 instead of opening the example when a command follows `--example STYLE`."""
+
+    def record(session: ExampleApp) -> None:
+        raise SystemExit(0)
+
+    monkeypatch.setattr(ExampleApp, "run", record)
+
+    with pytest.raises(SystemExit) as exited:
+        main(["--example", "napari", "plugins"])
+
+    assert exited.value.code == 2
+    assert "--example" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("command", "said"),
+    [
+        ("plugins", "what each one offers"),
+        ("describe", "presenter and view of a plugin takes"),
+        ("check", "without building it"),
+        ("run", "with the frontend they name"),
+    ],
+)
+def test_each_command_says_what_it_does_in_its_own_help(
+    command: str, said: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Describe the command in its own help, beside its arguments."""
+    with pytest.raises(SystemExit) as exited:
+        main([command, "--help"])
+
+    assert exited.value.code == 0
+    assert said in " ".join(capsys.readouterr().out.split())
