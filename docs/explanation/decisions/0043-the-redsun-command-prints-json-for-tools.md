@@ -1,4 +1,4 @@
-# 43. The `redsun` command prints JSON for tools
+# 43. Make the `redsun` command print JSON for tools
 
 Date: 2026-12-03
 

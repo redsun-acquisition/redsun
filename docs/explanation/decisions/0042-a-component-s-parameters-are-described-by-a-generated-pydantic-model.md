@@ -1,4 +1,4 @@
-# 42. A component's parameters are described by a generated `pydantic` model
+# 42. Describe a component's parameters with a generated `pydantic` model
 
 Date: 2026-11-27
 
