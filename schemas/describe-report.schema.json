@@ -47,14 +47,6 @@
           "description": "The JSON Schema of the keys its session-file entry takes.\n\nAbsent when its class cannot be imported or its signature read.",
           "title": "Schema"
         },
-        "session": {
-          "description": "The constructor parameters the session fills by their type.",
-          "items": {
-            "$ref": "#/$defs/SessionParameter"
-          },
-          "title": "Session",
-          "type": "array"
-        },
         "suggested_services": {
           "anyOf": [
             {
@@ -140,39 +132,6 @@
         "message"
       ],
       "title": "Refusal",
-      "type": "object"
-    },
-    "SessionParameter": {
-      "description": "A constructor parameter the session fills itself.",
-      "properties": {
-        "name": {
-          "description": "The parameter's name.",
-          "title": "Name",
-          "type": "string"
-        },
-        "type": {
-          "description": "Its type as a Python expression, each name under the public package that exports it.",
-          "title": "Type",
-          "type": "string"
-        },
-        "required": {
-          "description": "Whether it has no default, so the build fails when nothing fills it.",
-          "title": "Required",
-          "type": "boolean"
-        },
-        "file": {
-          "description": "Whether a session file may give it instead.",
-          "title": "File",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "name",
-        "type",
-        "required",
-        "file"
-      ],
-      "title": "SessionParameter",
       "type": "object"
     }
   },

@@ -71,12 +71,12 @@ def test_held_names_every_type_the_session_holds_itself() -> None:
     executors = {
         key for key in seen if isinstance(key, type) and issubclass(key, PoolExecutor)
     }
-    assert seen - executors <= set(HELD)
-    assert set(HELD) - seen <= {CatalogAddress}
+    assert seen - executors <= HELD
+    assert HELD - seen <= {CatalogAddress}
 
 
 def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
-    """Describe each component of the mock bundle, with schema, session list and notes."""
+    """Describe each component of the mock bundle, with its schema and notes."""
     report = describe_report("mock-bundle")
 
     by_id = {c.plugin_id: c for c in report.components}
@@ -92,10 +92,6 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
     assert "default" not in schema["properties"]["marker"]
     assert schema["properties"]["plugin_id"] == {"const": "described"}
     assert sorted(schema["required"]) == ["plugin_id", "plugin_name"]
-    assert {(p.name, p.file) for p in described.session} == {
-        ("calibration", True),
-        ("devices", False),
-    }
     assert set(described.notes or {}) == {"scale", "missing"}
     assert report.refusals == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
@@ -142,7 +138,6 @@ def test_a_device_takes_a_model_type_key_from_the_file(
 ) -> None:
     """Require a device's model-type key in the file, since the session fills nothing of a device."""
     report = describe_report("mock-bundle")
-    [component] = [c for c in report.components if c.plugin_id == "calibrated"]
 
     full = {
         "plugin_name": "mock-bundle",
@@ -151,7 +146,6 @@ def test_a_device_takes_a_model_type_key_from_the_file(
         **entry,
     }
     assert Draft202012Validator(schema_of(report, "calibrated")).is_valid(full) is valid
-    assert component.session == []
 
 
 @pytest.mark.parametrize(("step", "valid"), [(0, False), (2, True)])

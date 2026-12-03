@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from contextlib import suppress
 from itertools import chain
 from typing import TYPE_CHECKING, Literal
@@ -18,7 +19,7 @@ from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
 from ._reports import SKIPPED, CheckReport, Component, Lookup, Refusal
-from ._structural import without_none
+from ._structural import unwrap, without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
 from .session._base import HELD, Session, unaccepted, unanswered_message
@@ -271,9 +272,6 @@ def constructor_findings(
         except ValidationError as error:
             errors = error.errors()
         path = entry_path(declaration, halves)
-        providers = {
-            filled.name: filled.type for filled in parameters.filled if filled.file
-        }
         missing: list[str] = []
         undecided: list[str] = []
         for found in errors:
@@ -283,10 +281,13 @@ def constructor_findings(
                 refusals.append(
                     Refusal(kind="value", where=f"{path}.{key}", message=found["msg"])
                 )
-            elif key in providers:
+            elif key in parameters.shareable:
+                shared_type = inspect.formatannotation(
+                    unwrap(parameters.shareable[key])
+                )
                 undecided.append(
                     f"the session fills {key!r} only if something provides "
-                    f"{providers[key]}, and the build stops otherwise"
+                    f"{shared_type}, and the build stops otherwise"
                 )
             elif key in declaration.services:
                 continue

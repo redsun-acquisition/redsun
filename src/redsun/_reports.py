@@ -166,22 +166,6 @@ class PluginsReport(Report, frozen=True):
     """The plugins whose manifest loaded, in the order they were found."""
 
 
-class SessionParameter(BaseModel, frozen=True, use_attribute_docstrings=True):
-    """A constructor parameter the session fills itself."""
-
-    name: str
-    """The parameter's name."""
-
-    type: str
-    """Its type as a Python expression, each name under the public package that exports it."""
-
-    required: bool
-    """Whether it has no default, so the build fails when nothing fills it."""
-
-    file: bool
-    """Whether a session file may give it instead."""
-
-
 class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     """One device, presenter or view of a manifest, and the keys its entry takes."""
 
@@ -202,9 +186,6 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     Absent when its class cannot be imported or its signature read.
     """
-
-    session: list[SessionParameter] = Field(default_factory=list)
-    """The constructor parameters the session fills by their type."""
 
     suggested_services: dict[str, str] | None = None
     """For a device, the services its plugin ships for it, empty when it suggests none.

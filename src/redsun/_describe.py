@@ -17,7 +17,6 @@ from ._reports import (
     DescribedGroup,
     DescribeReport,
     Refusal,
-    SessionParameter,
 )
 from .session._base import HELD
 from .session._factories import parameters_of
@@ -90,15 +89,6 @@ def described(
             {**record, "status": "failed", "reason": str(error)}
         )
     record["notes"] = parameters.notes or None
-    session = [
-        SessionParameter(
-            name=filled.name,
-            type=filled.type,
-            required=filled.required,
-            file=filled.file,
-        )
-        for filled in parameters.filled
-    ]
     try:
         schema = entry_schema(
             entry_model(cls, group, parameters),
@@ -109,7 +99,7 @@ def described(
         )
     except (PydanticUserError, TypeError, ValueError) as error:
         return Described.model_validate(
-            {**record, "status": "failed", "reason": str(error), "session": session}
+            {**record, "status": "failed", "reason": str(error)}
         )
     refused = parameters.refusal is not None
     return Described.model_validate(
@@ -117,7 +107,6 @@ def described(
             **record,
             "status": "failed" if refused else "passed",
             "schema": schema,
-            "session": session,
             "reason": parameters.refusal,
         }
     )
@@ -154,8 +143,9 @@ def entry_schema(
     properties = schema.setdefault("properties", {})
     properties["plugin_name"] = {"const": plugin_name}
     properties["plugin_id"] = {"const": plugin_id}
-    from_file = {filled.name for filled in parameters.filled if filled.file}
-    required = [key for key in schema.get("required", []) if key not in from_file]
+    required = [
+        key for key in schema.get("required", []) if key not in parameters.shareable
+    ]
     if group == "devices":
         keywords = [key for key in required if key in parameters.fields]
         required = [key for key in required if key not in keywords]

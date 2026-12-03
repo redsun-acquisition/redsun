@@ -373,6 +373,20 @@ def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> N
     assert "'label' (str)" in refusal.message
 
 
+def test_a_missing_model_type_key_names_its_type(mock_plugin: None) -> None:
+    """Name the type a provider would have to share for a presenter's missing model-type key."""
+    report = check_report(
+        [{"session": "s", "presenters": {"p": {**BUNDLE, "plugin_id": "limited"}}}]
+    )
+
+    [p] = [c for c in report.components if c.name == "p"]
+    assert p.status == "undecided"
+    assert p.reason == (
+        "the session fills 'calibration' only if something provides "
+        "mock_bundle.described.Calibration, and the build stops otherwise"
+    )
+
+
 def test_a_device_is_checked_as_given_nothing_by_type(mock_plugin: None) -> None:
     """Fail a device missing a model-type key, and one asking for what no file gives."""
     report = check_report(

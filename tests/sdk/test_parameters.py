@@ -19,9 +19,6 @@ from redsun.session._factories import parameters_of
 if TYPE_CHECKING:
     from decimal import Decimal as Unavailable
 
-Gain = NewType("Gain", float)
-"""A value a provider could share, named by its own type."""
-
 Later = NewType("Later", "Offset")
 """A `NewType` whose supertype is a name `pydantic` cannot resolve."""
 
@@ -148,23 +145,6 @@ class Suffixed:
         self.name = name
 
 
-class Typed:
-    """A presenter whose session-filled parameters print as types."""
-
-    def __init__(
-        self,
-        name: str,
-        *,
-        motors: DevicesOf[Movable],
-        pool: ThreadExecutor,
-        gain: Gain,
-        other: Other | None,
-        others: Sequence[Other],
-        devices: DeviceMapping,
-    ) -> None:
-        self.name = name
-
-
 def test_each_parameter_is_sorted() -> None:
     """Sort file keys, session-filled parameters and model types as the spec says."""
     found = parameters_of(Sorted, HELD)
@@ -172,18 +152,7 @@ def test_each_parameter_is_sorted() -> None:
     assert set(found.fields) == {"step", "mode", "calibration"}
     assert found.fields["mode"][1] == "fine"
     assert found.fields["calibration"][1] is ...
-    filled = {f.name: f for f in found.filled}
-    assert set(filled) == {
-        "calibration",
-        "devices",
-        "config",
-        "motors",
-        "pool",
-        "other",
-    }
-    assert filled["calibration"].file and filled["calibration"].required
-    assert filled["devices"].type == "redsun.DeviceMapping"
-    assert not filled["devices"].file
+    assert found.shareable == {"calibration": Calibration}
     assert found.notes == {}
     assert found.refusal is None
     assert not found.open
@@ -247,7 +216,7 @@ def test_a_schema_pydantic_cannot_write_is_a_problem_of_its_key() -> None:
     assert found.fields["later"] == (Any, ...)
     assert found.fields["kind"] == (Any, Other)
     assert found.fields["step"] == (float, 1.0)
-    assert [(f.name, f.file) for f in found.filled] == [("later", True)]
+    assert set(found.shareable) == {"later"}
     assert found.refusal is None
 
 
@@ -260,9 +229,7 @@ def test_a_device_is_given_nothing_by_type() -> None:
         "calibration": (Calibration, ...),
         "generator": (None, ...),
     }
-    assert [(f.name, f.type, f.file) for f in found.filled] == [
-        ("path_provider", "ophyd_async.core.PathProvider", False)
-    ]
+    assert found.shareable == {}
     assert found.notes == {}
     assert found.refusal is None
 
@@ -298,15 +265,11 @@ def test_an_unannotated_parameter_with_a_default(
     assert ("suffix" in found.notes) is problem
 
 
-def test_a_type_prints_as_a_python_expression() -> None:
-    """Print each session-filled type with its names under their public packages."""
-    found = parameters_of(Typed, HELD)
+def test_a_parameter_with_unhashable_metadata_is_sorted() -> None:
+    """Sort a key whose `Annotated` metadata cannot be hashed, as any other file key."""
 
-    assert {f.name: f.type for f in found.filled} == {
-        "motors": f"redsun.DevicesOf[{__name__}.Movable]",
-        "pool": "redsun.compute.ThreadExecutor",
-        "gain": f"{__name__}.Gain",
-        "other": f"{__name__}.Other | None",
-        "others": f"Sequence[{__name__}.Other]",
-        "devices": "redsun.DeviceMapping",
-    }
+    class Tagged:
+        def __init__(self, name: str, *, step: Annotated[float, ["um"]] = 1.0) -> None:
+            self.name = name
+
+    assert "step" in parameters_of(Tagged, HELD).fields
