@@ -37,8 +37,8 @@ write in a last session file, and gains nothing from breaking `--example`.
 
 The command is one `argparse` parser with subparsers, and the commands for
 tools print JSON only. Their contract with a tool is the committed JSON
-Schemas under `schemas/` together with the `format` number every report
-carries.
+Schemas under `schemas/`, and each report names the release that wrote it in
+`redsun_version`.
 
 Each subparser registers the function that runs it, and `parse_args` fills a
 namespace class that declares every value with its type, so each handler is
@@ -62,10 +62,14 @@ return arguments.handler(arguments)
 
 A report command writes one JSON object on standard output, as UTF-8
 whatever the console's encoding, and nothing else; standard error is text
-for people, and the exit code says what happened. `format` goes up when a
-key is removed or changes meaning, or when a status changes meaning for the
-same input. The functions that build the reports stay private, and each
-command is a thin wrapper over one.
+for people, and the exit code says what happened. `redsun_version` names
+the release that wrote a report. A report's shape is fixed once a release
+ships it; on `main` it may still change. From 0.19.0 on, a release that
+changes a report keeps the earlier shapes in `schemas/reports/<release>/`,
+named after the release that introduced them, so a program reading several
+releases picks the newest folder not newer than the `redsun_version` it
+reads. The functions that build the reports stay private, and each command
+is a thin wrapper over one.
 
 The top level keeps `--version` and `--example [STYLE]` as 0.18 released
 them. `run` loses `--mock` and `--strict`, and `describe` takes a plugin
@@ -127,9 +131,8 @@ redsun-tools check lab.yaml
 
 - Someone using 0.18 sees no change to `redsun --version` or
   `redsun --example`.
-- A tool generates its types from `schemas/` and reads `format`. Each
-  `format` value gets a row in the reference, saying in which release it
-  first appeared and what changed.
+- A tool generates its types from `schemas/` and picks them by
+  `redsun_version`.
 - A change to the commands or their reports needs no changelog entry of its
   own while they stay private.
 - `typer` is no longer a dependency of `redsun`.
