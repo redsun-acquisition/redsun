@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from contextlib import suppress
 from itertools import chain
 from typing import TYPE_CHECKING, Literal
@@ -42,22 +41,7 @@ ORDER: dict[Status, int] = {"passed": 0, "undecided": 1, "failed": 2}
 
 
 def check_report(files: Sequence[Source]) -> CheckReport:
-    """Return what building *files* would find, found without building them.
-
-    The `redsun` logger is raised above `ERROR` while the files are read, so
-    the failures the report holds are not logged as well, and put back after.
-    """
-    logger = logging.getLogger("redsun")
-    level = logger.level
-    logger.setLevel(logging.CRITICAL)
-    try:
-        return checked(files)
-    finally:
-        logger.setLevel(level)
-
-
-def checked(files: Sequence[Source]) -> CheckReport:
-    """Read *files* as the build does, and record what it found."""
+    """Return what building *files* would find, found without building them."""
     problems = [
         Problem(kind="manifest", where=found.name, message=found.problem)
         for found in survey()

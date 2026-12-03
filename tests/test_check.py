@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import logging
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -282,17 +281,6 @@ def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:
     )
 
     assert list(tmp_path.iterdir()) == []
-
-
-def test_a_check_puts_the_log_level_back(mock_plugin: None) -> None:
-    """Restore the `redsun` logger's level, also after a check that stopped."""
-    logger = logging.getLogger("redsun")
-    before = logger.level
-
-    check_report([{"session": "s"}])
-    check_report([{"devices": {}}])
-
-    assert logger.level == before
 
 
 @pytest.mark.qt

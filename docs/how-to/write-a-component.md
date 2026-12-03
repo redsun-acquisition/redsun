@@ -255,10 +255,9 @@ do: see [Questions](../explanation/questions.md).
 ## Describe a parameter for a form
 
 A tool that writes [session files](../explanation/glossary.md#session-file)
-for people, drawing a form for each component, learns the keys a component
-takes from `redsun describe`, which reads them from its constructor. You can
-give each parameter a title, a description, a unit and limits there, and
-they reach the form as well:
+for people, drawing a form for each component, reads the keys a component
+takes from its constructor. You can give each parameter a title, a
+description, a unit and limits there, and they reach the form as well:
 
 ```python
 from typing import Annotated
@@ -287,12 +286,9 @@ class StagePresenter:
 
 The limit comes from `annotated-types`, as a plan's limits do, and the text
 from `pydantic`'s `Field`. A unit has no key of its own in JSON Schema, so it
-goes in `json_schema_extra` under `unit`. `redsun describe` then prints `step`
-with all of them, and `redsun check` reports a session file giving a `step`
-of 0 or less. Neither changes how the session builds the presenter: it still
-passes the file's value on as it is. The
-[command reference](../reference/command-line.md#describing-a-plugins-components)
-shows the whole report.
+goes in `json_schema_extra` under `unit`. A form drawn from the constructor
+then shows `step` with all of them, and refuses a `step` of 0 or less. The
+session itself still passes the file's value on as it is.
 
 ## Use another component
 

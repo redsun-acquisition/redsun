@@ -65,9 +65,7 @@ A device gives `suggested_service` or `suggested_services`, not both, and a
 manifest whose device names a service it does not list is left out. The
 suggestion tells a tool which service to add with the device; the session
 does not act on it, so a session file still declares each service it runs and
-may link the device to any service. `redsun check` reports a device
-`undecided` when its session entry neither links a service for the keyword nor
-gives it a value, and `redsun describe` lists the suggestion.
+may link the device to any service.
 
 ```yaml
 devices:

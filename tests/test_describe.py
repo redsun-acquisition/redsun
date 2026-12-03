@@ -117,7 +117,7 @@ def test_a_device_keyword_may_come_from_a_service(
     mock_plugin: None, entry: dict[str, object], valid: bool
 ) -> None:
     """Accept the prefix itself or a service giving it, and refuse an entry with neither."""
-    schema = schema_of(describe_report("mock-bundle", "prefixed"), "prefixed")
+    schema = schema_of(describe_report("mock-bundle"), "prefixed")
 
     full = {"plugin_name": "mock-bundle", "plugin_id": "prefixed", **entry}
     assert Draft202012Validator(schema).is_valid(full) is valid
@@ -132,8 +132,8 @@ def test_a_device_takes_a_model_type_key_from_the_file(
     mock_plugin: None, entry: dict[str, object], valid: bool
 ) -> None:
     """Require a device's model-type key in the file, since the session fills nothing of a device."""
-    report = describe_report("mock-bundle", "calibrated")
-    [component] = report.components
+    report = describe_report("mock-bundle")
+    [component] = [c for c in report.components if c.plugin_id == "calibrated"]
 
     full = {
         "plugin_name": "mock-bundle",
@@ -150,28 +150,17 @@ def test_a_limit_is_enforced_by_the_schema(
     mock_plugin: None, step: float, valid: bool
 ) -> None:
     """Refuse a value the constructor's limit excludes, and accept one it allows."""
-    schema = schema_of(describe_report("mock-bundle", "described"), "described")
+    schema = schema_of(describe_report("mock-bundle"), "described")
 
     full = {"plugin_name": "mock-bundle", "plugin_id": "described", "step": step}
     assert Draft202012Validator(schema).is_valid(full) is valid
 
 
-@pytest.mark.parametrize(
-    ("plugin_name", "plugin_id", "where"),
-    [
-        ("nope", None, "nope"),
-        ("mock-bundle", "nope", "mock-bundle.nope"),
-        ("mock-bundle", "mock-services", "mock-bundle.mock-services"),
-    ],
-    ids=["plugin", "id", "provider"],
-)
-def test_an_unknown_plugin_or_id_is_a_manifest_problem(
-    mock_plugin: None, plugin_name: str, plugin_id: str | None, where: str
-) -> None:
-    """Report a plugin, an id or a group describing does not cover, with no components."""
-    report = describe_report(plugin_name, plugin_id)
+def test_an_unknown_plugin_is_a_manifest_problem(mock_plugin: None) -> None:
+    """Report a plugin that is not installed, with no components."""
+    report = describe_report("nope")
 
-    assert [(p.kind, p.where) for p in report.problems] == [("manifest", where)]
+    assert [(p.kind, p.where) for p in report.problems] == [("manifest", "nope")]
     assert report.components == []
 
 
