@@ -18,7 +18,7 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import SKIPPED, CheckReport, Component, Lookup, Refusal
+from ._reports import CheckReport, Component, Lookup, Refusal
 from ._structural import unwrap, without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
@@ -26,7 +26,7 @@ from .session._base import HELD, Session, unaccepted, unanswered_message
 from .session._declarations import Layer
 from .session._factories import parameters_of
 from .session._layout import resolved_layout
-from .session._plugins import load_providers, manifest, resolve
+from .session._plugins import load_providers, resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -60,25 +60,20 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         yaml.YAMLError,
     ) as e:
         return CheckReport(
-            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))],
-            skipped=list(SKIPPED),
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))]
         )
     try:
         config = session._read()
     except ConfigurationError as e:
-        return CheckReport(
-            refusals=[*refusals, *value_refusals(e)], skipped=list(SKIPPED)
-        )
+        return CheckReport(refusals=[*refusals, *value_refusals(e)])
     # RuntimeError covers HookError and the missing packages of a catalog
     except (ImportError, RuntimeError, TypeError, ValueError) as e:
         return CheckReport(
-            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))],
-            skipped=list(SKIPPED),
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))]
         )
     found, decided = constructor_findings(session, config)
     return CheckReport(
         refusals=[*refusals, *found],
-        skipped=list(SKIPPED),
         components=list(components(session, config, decided)),
         lookups=[
             *layout_lookups(session),
@@ -170,17 +165,6 @@ def components(
         why = None if failure is None else str(failure)
         if failure is None and declaration.name in decided:
             status, why = decided[declaration.name]
-        unfollowed = "; ".join(
-            f"links no service for {keyword!r}; its plugin suggests service "
-            f"{service_id!r}"
-            for keyword, service_id in unfollowed_suggestions(
-                declaration, entry
-            ).items()
-        )
-        if unfollowed and status == "passed":
-            status, why = "undecided", unfollowed
-        elif unfollowed:
-            why = unfollowed if why is None else f"{why}; {unfollowed}"
         yield component(declaration.name, group, declaration.cls, entry, status, why)
     for stack in session._stacks.values():
         yield component(
@@ -326,29 +310,6 @@ def shared_types(providers: Iterable[type]) -> set[object]:
         with suppress(NameError, TypeError):
             found.update(shared_keys(cls).values())
     return found
-
-
-def unfollowed_suggestions(declaration: Declaration, entry: object) -> dict[str, str]:
-    """Return the services a device's manifest suggests for keywords it leaves open.
-
-    A keyword is open when the device links no service for it and its entry
-    gives no value for it. Anything but a device from a plugin has none.
-    """
-    plugin_name = getattr(entry, "plugin_name", None)
-    plugin_id = getattr(entry, "plugin_id", None)
-    if declaration.kind is not Layer.DEVICE or plugin_name is None or plugin_id is None:
-        return {}
-    try:
-        listed = manifest(plugin_name).devices.get(plugin_id)
-    except PluginError:
-        return {}
-    if listed is None:
-        return {}
-    return {
-        keyword: service_id
-        for keyword, service_id in listed.suggestions().items()
-        if keyword not in declaration.services and keyword not in declaration.cfg_kwargs
-    }
 
 
 def entry_path(declaration: Declaration, halves: Mapping[str, tuple[str, str]]) -> str:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -29,46 +30,31 @@ def lookups(report: CheckReport) -> dict[str, str]:
     return {lookup.name: lookup.status for lookup in report.lookups}
 
 
-@pytest.mark.parametrize(
-    ("entry", "status"),
-    [
-        ({}, "undecided"),
-        ({"services": {"axis": "ioc"}}, "passed"),
-        ({"axis": "Y"}, "passed"),
-    ],
-    ids=["nothing", "service", "value"],
-)
-def test_a_device_linking_no_suggested_service_is_undecided(
-    mock_plugin: None, entry: dict[str, Any], status: str
-) -> None:
-    """Leave undecided a device that neither links a service nor gives the keyword its plugin suggests a service for."""
+def test_a_device_linking_no_suggested_service_passes(mock_plugin: None) -> None:
+    """Pass a device that links none of the services its plugin suggests."""
     report = check_report(
         [
             {
                 "session": "s",
                 "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
-                "devices": {"d": {**BUNDLE, "plugin_id": "served-stage", **entry}},
+                "devices": {"d": {**BUNDLE, "plugin_id": "served-stage"}},
             }
         ]
     )
 
     [device] = [c for c in report.components if c.name == "d"]
-    assert device.status == status
-    if status == "undecided":
-        assert device.reason == (
-            "links no service for 'axis'; its plugin suggests service 'stand-in'"
-        )
+    assert device.status == "passed" and device.reason is None
 
 
 @pytest.mark.parametrize(
-    ("entry", "status"),
-    [({}, "failed"), ({"service": "ioc"}, "passed")],
+    ("entry", "status", "reason"),
+    [({}, "failed", "missing 'prefix'"), ({"service": "ioc"}, "passed", None)],
     ids=["nothing", "service"],
 )
-def test_a_device_failing_for_want_of_its_suggested_service_names_it(
-    mock_plugin: None, entry: dict[str, Any], status: str
+def test_a_device_missing_the_keyword_its_service_fills_fails(
+    mock_plugin: None, entry: dict[str, Any], status: str, reason: str | None
 ) -> None:
-    """Name the suggested service in the reason of a device that fails without the keyword the service fills."""
+    """Fail a device given neither the keyword nor a service filling it, and pass one linking the service."""
     report = check_report(
         [
             {
@@ -80,12 +66,7 @@ def test_a_device_failing_for_want_of_its_suggested_service_names_it(
     )
 
     [device] = [c for c in report.components if c.name == "d"]
-    assert device.status == status
-    if status == "failed":
-        assert device.reason is not None
-        assert device.reason.endswith(
-            "links no service for 'prefix'; its plugin suggests service 'stand-in'"
-        )
+    assert (device.status, device.reason) == (status, reason)
 
 
 def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
@@ -132,6 +113,13 @@ def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
     [fast] = [c for c in report.components if c.name == "fast"]
     assert fast.reason is not None and "speed" in fast.reason
     assert report.refusals == []
+
+
+def test_a_check_report_holds_four_keys(mock_plugin: None) -> None:
+    """Print the version, the refusals, the components and the lookups, and nothing else."""
+    report = json.loads(check_report([{"session": "s"}]).to_json())
+
+    assert set(report) == {"redsun_version", "refusals", "components", "lookups"}
 
 
 @pytest.mark.parametrize(

@@ -27,15 +27,6 @@ Status = Literal["passed", "failed", "undecided"]
 DescribedGroup = Literal["devices", "presenters", "views"]
 """The groups of a manifest whose components `redsun describe` describes."""
 
-SKIPPED: Final = (
-    "what a constructor checks itself",
-    "what setup does",
-    "members of a SignalGroup",
-    "placements a view gives through a property",
-    "services and device connections, which never start",
-)
-"""What a check without a build cannot see, as `CheckReport.skipped` lists it."""
-
 
 class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
     """Something a command refused: a manifest, a value or a session."""
@@ -154,9 +145,6 @@ class CheckReport(Report, frozen=True):
 
     lookups: list[Lookup] = Field(default_factory=list)
     """Each name in `layout`, `wiring`, `pairs` and the stacks."""
-
-    skipped: list[str]
-    """What the check could not look at."""
 
 
 class PluginsReport(Report, frozen=True):

@@ -208,22 +208,13 @@
       },
       "title": "Lookups",
       "type": "array"
-    },
-    "skipped": {
-      "description": "What the check could not look at.",
-      "items": {
-        "type": "string"
-      },
-      "title": "Skipped",
-      "type": "array"
     }
   },
   "required": [
     "redsun_version",
     "refusals",
     "components",
-    "lookups",
-    "skipped"
+    "lookups"
   ],
   "title": "CheckReport",
   "type": "object"
