@@ -12,7 +12,7 @@ sessions, which [Commands for tools](#commands-for-tools) describes.
 are not on the path.
 
 ```bash
-redsun [--version] [--example [STYLE]] [COMMAND]
+redsun [--version] [--example [STYLE]] [COMMAND ...]
 ```
 
 | Option | What it does |

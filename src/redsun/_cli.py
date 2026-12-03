@@ -91,7 +91,10 @@ def parser() -> argparse.ArgumentParser:
     """Return the parser of the `redsun` command."""
     known = styles()
     cli_parser = argparse.ArgumentParser(
-        prog="redsun", description="Run what redsun ships."
+        prog="redsun",
+        # argparse writes an optional command as if it were required
+        usage="%(prog)s [-h] [--version] [--example [STYLE]] [COMMAND ...]",
+        description="Run what redsun ships.",
     )
     cli_parser.add_argument("--version", action="version", version=__version__)
     cli_parser.add_argument(
