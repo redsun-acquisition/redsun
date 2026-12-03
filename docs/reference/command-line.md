@@ -141,7 +141,7 @@ form from it and check an entry against it:
 
 Which constructor parameters become keys and which the session fills by
 itself follows the rules of
-[ADR 44](../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md).
+[ADR 42](../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md).
 A component the session couldn't build is `failed`, with a `reason`, and has
 no `schema` when its class couldn't be imported.
 

@@ -1,4 +1,4 @@
-# 44. A component's parameters are described by a generated `pydantic` model
+# 42. A component's parameters are described by a generated `pydantic` model
 
 Date: 2026-11-27
 
@@ -60,12 +60,31 @@ class MyMotor(Device):
     ) -> None: ...
 ```
 
-```text
-devices/motor (mylab.devices:MyMotor)
-  prefix: string, required, or from a service
-  calibration: Calibration, required, or from a service
-  the session fills: path_provider (ophyd_async.core.PathProvider)
+```json
+{
+  "group": "devices", "plugin_id": "motor", "class": "mylab.devices:MyMotor",
+  "status": "passed",
+  "schema": {
+    "properties": {
+      "prefix": {"type": "string", "title": "Prefix"},
+      "calibration": {"$ref": "#/$defs/Calibration"}
+    },
+    "allOf": [
+      {"anyOf": [{"required": ["prefix"]}, {"required": ["service"]},
+                 {"required": ["services"], "properties": {"services": {"required": ["prefix"]}}}]},
+      {"anyOf": [{"required": ["calibration"]},
+                 {"required": ["services"], "properties": {"services": {"required": ["calibration"]}}}]}
+    ]
+  },
+  "session": [
+    {"name": "path_provider", "type": "ophyd_async.core.PathProvider", "required": true, "file": false}
+  ]
+}
 ```
+
+The record leaves out the keys every device entry takes, such as `service`
+and `autoconnect`. Each `anyOf` says that the key is required unless a
+service gives it.
 
 A key whose schema `pydantic` fails to write, such as one whose type names
 a forward reference it can't resolve, is reported as a `parameter` problem
@@ -145,11 +164,17 @@ reports the stop as a `session` problem at the entry's path, besides
 marking the component `failed`, and lists every entry that would stop the
 build, where the build stops at the first:
 
-```text
-problems:
-  presenters.ctrl: 'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them.
-components:
-  failed     presenters ctrl   (mylab:controller, mylab.controllers:MyController) - missing 'label'
+```json
+{
+  "problems": [
+    {"kind": "session", "where": "presenters.ctrl",
+     "message": "'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them."}
+  ],
+  "components": [
+    {"name": "ctrl", "group": "presenters", "plugin_name": "mylab", "plugin_id": "controller",
+     "class": "mylab.controllers:MyController", "status": "failed", "reason": "missing 'label'"}
+  ]
+}
 ```
 
 Saying so only in the component's `reason` was weighed too. A tool reading
