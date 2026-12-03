@@ -12,6 +12,8 @@ from typing import Annotated, Any, Union, get_args, get_origin
 
 import annotated_types as at
 
+from .._structural import unwrap
+
 
 def safe_issubclass(cls: Any, parent: Any) -> bool:
     """`issubclass` returning `False` instead of raising `TypeError`."""
@@ -19,13 +21,6 @@ def safe_issubclass(cls: Any, parent: Any) -> bool:
         return issubclass(cls, parent)
     except TypeError:
         return False
-
-
-def unwrap(ann: Any) -> Any:
-    """Return *ann* without the metadata of `Annotated`, at its outer level."""
-    while get_origin(ann) is Annotated:
-        ann = get_args(ann)[0]
-    return ann
 
 
 def metadata(ann: Any) -> tuple[Any, ...]:

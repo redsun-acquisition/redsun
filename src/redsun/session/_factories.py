@@ -21,7 +21,7 @@ from pydantic.errors import (
 )
 from pydantic_core import SchemaError
 
-from .._structural import is_optional, is_union, without_none
+from .._structural import is_optional, is_union, unwrap, without_none
 from ..compute._pool import PoolExecutor
 from ..injection._census import devices_protocol
 
@@ -436,8 +436,7 @@ def is_model(annotation: object) -> bool:
 
     That is a `pydantic` model, a dataclass, a `TypedDict` or a `NewType`.
     """
-    while get_origin(annotation) is Annotated:
-        annotation = get_args(annotation)[0]
+    annotation = unwrap(annotation)
     if isinstance(annotation, NewType):
         return True
     if not isinstance(annotation, type):

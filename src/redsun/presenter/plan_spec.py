@@ -44,6 +44,7 @@ from redsun.presenter.utils import (
 )
 from redsun.utils.devices import device_path
 
+from .._structural import unwrap
 from ._shapes import (
     container_type,
     has_limits,
@@ -51,7 +52,6 @@ from ._shapes import (
     is_mapping,
     safe_issubclass,
     union_members,
-    unwrap,
 )
 
 if TYPE_CHECKING:

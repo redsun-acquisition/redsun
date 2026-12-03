@@ -19,6 +19,7 @@ from magicgui.types import Undefined
 from magicgui.widgets.bases import ValuedContainerWidget, Widget
 from qtpy import QtWidgets as QtW
 
+from ..._structural import unwrap
 from ...presenter._shapes import (
     container_type,
     is_fixed_tuple,
@@ -27,7 +28,6 @@ from ...presenter._shapes import (
     max_length,
     metadata,
     union_members,
-    unwrap,
     without_none,
 )
 
