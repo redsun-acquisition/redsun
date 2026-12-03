@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import stat
 import sys
 import threading
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
@@ -25,7 +26,7 @@ from ._reports import plugins_report
 from .session._profile import PROFILE_KINDS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
     from ._reports import Report
     from .session._profile import ProfileKind
@@ -231,6 +232,22 @@ def run_example(style: str) -> int:
         return 1
 
 
+@contextmanager
+def quiet_logs() -> Generator[None, None, None]:
+    """Raise the `redsun` logger above `ERROR` for the block, and put its level back after.
+
+    The logger writes to standard output, which a report must have to itself,
+    and the report already holds the failures it finds.
+    """
+    logger = logging.getLogger("redsun")
+    level = logger.level
+    logger.setLevel(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        logger.setLevel(level)
+
+
 def print_report(report: Report) -> None:
     """Print *report* on standard output as UTF-8 JSON, whatever the console's encoding."""
     sys.stdout.flush()
@@ -240,13 +257,16 @@ def print_report(report: Report) -> None:
 
 def plugins(arguments: CommandArguments) -> int:
     """Print the installed plugins and what each one offers, and return 0."""
-    print_report(plugins_report())
+    with quiet_logs():
+        report = plugins_report()
+    print_report(report)
     return 0
 
 
 def describe(arguments: CommandArguments) -> int:
     """Print the keys each device, presenter and view of a plugin takes, and return 1 on a problem or a failure."""
-    report = describe_report(arguments.plugin)
+    with quiet_logs():
+        report = describe_report(arguments.plugin)
     print_report(report)
     failed = any(c.status == "failed" for c in report.components)
     return 1 if report.problems or failed else 0
@@ -254,7 +274,8 @@ def describe(arguments: CommandArguments) -> int:
 
 def check(arguments: CommandArguments) -> int:
     """Print whether the session the files describe would build, and return 1 on a problem or a failure."""
-    report = check_report(arguments.files)
+    with quiet_logs():
+        report = check_report(arguments.files)
     print_report(report)
     failed = any(c.status == "failed" for c in report.components) or any(
         lookup.status == "failed" for lookup in report.lookups

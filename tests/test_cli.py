@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import stat
 import subprocess
@@ -469,6 +470,18 @@ def test_check_exits_with_0_when_only_undecided(
     assert ("wiring", "m.sig_unknown -> v.refresh", "undecided") in [
         (lookup.section, lookup.name, lookup.status) for lookup in report.lookups
     ]
+
+
+def test_a_report_puts_the_log_level_back(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Restore the `redsun` logger's level after a report, also one whose files can't be read."""
+    logger = logging.getLogger("redsun")
+    before = logger.level
+
+    main(["check", str(tmp_path / "missing.yaml")])
+
+    assert logger.level == before
 
 
 @pytest.mark.qt

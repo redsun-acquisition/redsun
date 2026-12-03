@@ -20,7 +20,6 @@ from ._reports import (
     DescribeReport,
     Problem,
     SessionParameter,
-    quiet_logs,
 )
 from .session._base import HELD
 from .session._factories import parameters_of
@@ -43,12 +42,6 @@ ENTRY_MODELS: Final[dict[str, type[BaseModel]]] = {
 
 def describe_report(plugin_name: str) -> DescribeReport:
     """Return the keys each device, presenter and view of *plugin_name* takes."""
-    with quiet_logs():
-        return described_plugin(plugin_name)
-
-
-def described_plugin(plugin_name: str) -> DescribeReport:
-    """Read the manifest of *plugin_name* and describe each class it lists."""
     # the classes are looked up in the plugins installed now, as a build does
     installed.cache_clear()
     found = next((f for f in survey() if f.name == plugin_name), None)

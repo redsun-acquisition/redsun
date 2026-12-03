@@ -18,15 +18,7 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import (
-    FORMAT,
-    SKIPPED,
-    CheckReport,
-    Component,
-    Lookup,
-    Problem,
-    quiet_logs,
-)
+from ._reports import FORMAT, SKIPPED, CheckReport, Component, Lookup, Problem
 from ._structural import without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
@@ -50,12 +42,6 @@ ORDER: dict[Status, int] = {"passed": 0, "undecided": 1, "failed": 2}
 
 def check_report(files: Sequence[Source]) -> CheckReport:
     """Return what building *files* would find, found without building them."""
-    with quiet_logs():
-        return checked(files)
-
-
-def checked(files: Sequence[Source]) -> CheckReport:
-    """Read *files* as the build does, and record what it found."""
     problems = [
         Problem(kind="manifest", where=found.name, message=found.problem)
         for found in survey()
