@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, NewType
 
 from annotated_types import Gt
 from ophyd_async.core import Device
@@ -16,6 +16,9 @@ if TYPE_CHECKING:
 
 SENTINEL = object()
 """A default `pydantic` cannot write as JSON."""
+
+Later = NewType("Later", "Offset")
+"""A `NewType` whose supertype is a name `pydantic` cannot resolve."""
 
 
 class Calibration(BaseModel):
@@ -117,4 +120,15 @@ class UnreadablePresenter:
     """A presenter whose annotation names an attribute its class lacks."""
 
     def __init__(self, name: str, *, offset: Calibration.nowhere) -> None:  # type: ignore[name-defined]
+        self.name = name
+
+
+class Offset(float):
+    """The supertype `Later` names, which `pydantic` does not look up."""
+
+
+class NotedPresenter:
+    """A presenter that builds, with one parameter unannotated and one whose schema `pydantic` cannot write."""
+
+    def __init__(self, name: str, *, gain, later: Later) -> None:  # type: ignore[no-untyped-def]
         self.name = name

@@ -20,7 +20,7 @@ from qtpy.QtWidgets import QTabWidget
 
 from redsun import __version__
 from redsun._cli import main, styles
-from redsun._reports import CheckReport
+from redsun._reports import CheckReport, Described, DescribeReport
 from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
@@ -512,7 +512,25 @@ def test_describe_prints_the_report_as_json_and_exits_1_on_a_problem(
 
     report = json.loads(capsys.readouterr().out)
     assert "mock-motor" in [c["plugin_id"] for c in report["components"]]
-    assert "described.scale" in [p["where"] for p in report["problems"]]
+    [described] = [c for c in report["components"] if c["plugin_id"] == "described"]
+    assert "scale" in described["notes"]
+
+
+def test_describe_exits_0_when_its_components_pass_with_notes() -> None:
+    """Exit with 0 for a plugin whose components all pass, notes or not."""
+    noted = Described.model_validate(
+        {
+            "group": "presenters",
+            "plugin_id": "p",
+            "class": "m:P",
+            "status": "passed",
+            "notes": {"gain": "it has no annotation"},
+        }
+    )
+    report = DescribeReport(plugin_name="m", components=[noted])
+
+    with mock.patch("redsun._cli.describe_report", return_value=report):
+        assert main(["describe", "m"]) == 0
 
 
 def test_describe_of_a_plugin_without_components_exits_0(

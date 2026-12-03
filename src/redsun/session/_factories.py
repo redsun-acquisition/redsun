@@ -366,8 +366,8 @@ class Parameters:
     filled: list[Filled]
     """The parameters the session fills itself."""
 
-    problems: dict[str, str]
-    """What is wrong with a parameter, by its name."""
+    notes: dict[str, str]
+    """What could not be described of a parameter, by its name."""
 
     open: bool
     """Whether the constructor takes `**kwargs`, so any key is accepted."""
@@ -513,7 +513,7 @@ def parameters_of(
         raise TypeError(f"cannot read the signature of {cls.__qualname__}") from error
     fields: dict[str, tuple[Any, Any]] = {}
     filled: list[Filled] = []
-    problems: dict[str, str] = {}
+    notes: dict[str, str] = {}
     takes_any = False
     refusals: list[str] = []
     blocked = positional_only(cls)
@@ -530,13 +530,13 @@ def parameters_of(
             continue
         default = ... if param.default is param.empty else param.default
         if param.kind is param.POSITIONAL_ONLY:
-            problems[pname] = "the session passes keywords only"
+            notes[pname] = "the session passes keywords only"
             continue
         if param.annotation is param.empty:
             # a device's keys reach its constructor as they are; a presenter's
             # or view's unannotated parameter stops the build unless given
             if not device:
-                problems[pname] = (
+                notes[pname] = (
                     "it has no annotation, so the session file must give it, "
                     "or the build stops"
                 )
@@ -546,7 +546,7 @@ def parameters_of(
         try:
             annotation = field_type(cls, param)
         except NameError as error:
-            problems[pname] = (
+            notes[pname] = (
                 f"its annotation names {error.name!r}, which is not available at runtime"
             )
             refusals.append(
@@ -556,7 +556,7 @@ def parameters_of(
             continue
         # evaluating the annotation runs the module's own expression
         except (AttributeError, SyntaxError, TypeError) as error:
-            problems[pname] = f"its annotation cannot be evaluated: {error}"
+            notes[pname] = f"its annotation cannot be evaluated: {error}"
             refusals.append(
                 f"cannot read the constructor of {cls.__qualname__}: the annotation "
                 f"of {pname!r} cannot be evaluated: {error}"
@@ -578,7 +578,7 @@ def parameters_of(
                 else not session_fills(annotation, held)
             )
         except (PydanticUserError, SchemaError) as error:
-            problems[pname] = pydantic_message(error)
+            notes[pname] = pydantic_message(error)
             from_file, key = True, Any
         if from_file:
             fields[pname] = (key, default)
@@ -601,7 +601,7 @@ def parameters_of(
     return Parameters(
         fields=fields,
         filled=filled,
-        problems=problems,
+        notes=notes,
         open=takes_any,
         refusal="; ".join(refusals) or None,
     )

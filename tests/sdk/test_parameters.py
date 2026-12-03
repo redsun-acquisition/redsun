@@ -184,7 +184,7 @@ def test_each_parameter_is_sorted() -> None:
     assert filled["calibration"].file and filled["calibration"].required
     assert filled["devices"].type == "redsun.DeviceMapping"
     assert not filled["devices"].file
-    assert found.problems == {}
+    assert found.notes == {}
     assert found.refusal is None
     assert not found.open
 
@@ -193,7 +193,7 @@ def test_a_name_missing_at_runtime_is_a_problem_of_its_key() -> None:
     """Report the key naming a missing type, refuse the class, and sort the rest."""
     found = parameters_of(Gappy, HELD)
 
-    assert "Unavailable" in found.problems["gone"]
+    assert "Unavailable" in found.notes["gone"]
     assert "step" in found.fields
     assert found.refusal is not None and "Unavailable" in found.refusal
 
@@ -215,7 +215,7 @@ def test_a_positional_only_parameter_is_a_problem(default: bool) -> None:
 
     found = parameters_of(Positional, HELD)
 
-    assert "scale" in found.problems
+    assert "scale" in found.notes
     assert (found.refusal is None) is default
 
 
@@ -224,7 +224,7 @@ def test_a_parameter_without_annotation_is_a_free_field() -> None:
     found = parameters_of(Free, HELD)
 
     assert found.fields["x"] == (Any, ...)
-    assert "x" in found.problems
+    assert "x" in found.notes
 
 
 def test_kwargs_opens_the_entry() -> None:
@@ -241,9 +241,9 @@ def test_a_schema_pydantic_cannot_write_is_a_problem_of_its_key() -> None:
     """Report a key whose schema `pydantic` fails to write, take any value for it, and sort the rest."""
     found = parameters_of(Unwritable, HELD)
 
-    assert set(found.problems) == {"later", "kind"}
-    assert "ForwardRef" in found.problems["kind"]
-    assert "errors.pydantic.dev" not in found.problems["later"]
+    assert set(found.notes) == {"later", "kind"}
+    assert "ForwardRef" in found.notes["kind"]
+    assert "errors.pydantic.dev" not in found.notes["later"]
     assert found.fields["later"] == (Any, ...)
     assert found.fields["kind"] == (Any, Other)
     assert found.fields["step"] == (float, 1.0)
@@ -263,7 +263,7 @@ def test_a_device_is_given_nothing_by_type() -> None:
     assert [(f.name, f.type, f.file) for f in found.filled] == [
         ("path_provider", "ophyd_async.core.PathProvider", False)
     ]
-    assert found.problems == {}
+    assert found.notes == {}
     assert found.refusal is None
 
 
@@ -295,7 +295,7 @@ def test_an_unannotated_parameter_with_a_default(
     found = parameters_of(Suffixed, HELD, device=device)
 
     assert found.fields["suffix"] == field
-    assert ("suffix" in found.problems) is problem
+    assert ("suffix" in found.notes) is problem
 
 
 def test_a_type_prints_as_a_python_expression() -> None:

@@ -217,6 +217,9 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     on a presenter and a view.
     """
 
+    notes: dict[str, str] | None = None
+    """What could not be described of each parameter, by its name; absent when every parameter is."""
+
     reason: str | None = None
     """Why it failed."""
 

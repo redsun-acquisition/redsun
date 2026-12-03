@@ -53,15 +53,11 @@ def describe_report(plugin_name: str) -> DescribeReport:
             plugin_name=plugin_name,
             problems=[Problem(kind="manifest", where=plugin_name, message=message)],
         )
-    problems: list[Problem] = []
-    components: list[Described] = []
-    for group, entry_id, listed in listed_entries(found.manifest):
-        component, found_problems = described(plugin_name, group, entry_id, listed)
-        components.append(component)
-        problems.extend(found_problems)
-    return DescribeReport(
-        plugin_name=plugin_name, problems=problems, components=components
-    )
+    components = [
+        described(plugin_name, group, entry_id, listed)
+        for group, entry_id, listed in listed_entries(found.manifest)
+    ]
+    return DescribeReport(plugin_name=plugin_name, components=components)
 
 
 def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass]]:
@@ -75,8 +71,8 @@ def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass
 
 def described(
     plugin_name: str, group: str, plugin_id: str, listed: ListedClass
-) -> tuple[Described, list[Problem]]:
-    """Return the description of one entry, and the problems of its parameters."""
+) -> Described:
+    """Return the description of one entry."""
     record: dict[str, Any] = {
         "group": group,
         "plugin_id": plugin_id,
@@ -90,14 +86,10 @@ def described(
             raise PluginError(f"{plugin_name!r} names no class for {plugin_id!r}")
         parameters = parameters_of(cls, HELD, device=group == "devices")
     except (PluginError, TypeError) as error:
-        failed = Described.model_validate(
+        return Described.model_validate(
             {**record, "status": "failed", "reason": str(error)}
         )
-        return failed, []
-    problems = [
-        Problem(kind="parameter", where=f"{plugin_id}.{name}", message=message)
-        for name, message in parameters.problems.items()
-    ]
+    record["notes"] = parameters.notes or None
     session = [
         SessionParameter(
             name=filled.name,
@@ -116,12 +108,11 @@ def described(
             parameters,
         )
     except (PydanticUserError, TypeError, ValueError) as error:
-        failed = Described.model_validate(
+        return Described.model_validate(
             {**record, "status": "failed", "reason": str(error), "session": session}
         )
-        return failed, problems
     refused = parameters.refusal is not None
-    component = Described.model_validate(
+    return Described.model_validate(
         {
             **record,
             "status": "failed" if refused else "passed",
@@ -130,7 +121,6 @@ def described(
             "reason": parameters.refusal,
         }
     )
-    return component, problems
 
 
 def entry_model(cls: type, group: str, parameters: Parameters) -> type[BaseModel]:

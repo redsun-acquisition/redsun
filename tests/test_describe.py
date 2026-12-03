@@ -76,7 +76,7 @@ def test_held_names_every_type_the_session_holds_itself() -> None:
 
 
 def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
-    """Describe each component of the mock bundle, with schema, session list and problems."""
+    """Describe each component of the mock bundle, with schema, session list and notes."""
     report = describe_report("mock-bundle")
 
     by_id = {c.plugin_id: c for c in report.components}
@@ -96,11 +96,20 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
         ("calibration", True),
         ("devices", False),
     }
-    assert {
-        (p.kind, p.where) for p in report.problems if p.where.startswith("described.")
-    } == {("parameter", "described.scale"), ("parameter", "described.missing")}
+    assert set(described.notes or {}) == {"scale", "missing"}
+    assert report.problems == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
     assert failed == {"described", "mapped", "unreadable"}
+
+
+def test_a_component_that_builds_keeps_its_notes(mock_plugin: None) -> None:
+    """Keep the notes of a component that builds on it, and refuse nothing."""
+    report = describe_report("mock-bundle")
+
+    [noted] = [c for c in report.components if c.plugin_id == "noted"]
+    assert noted.status == "passed"
+    assert set(noted.notes or {}) == {"gain", "later"}
+    assert report.problems == []
 
 
 @pytest.mark.parametrize(
