@@ -417,10 +417,10 @@ reverse order, so the last one registered runs first.
 
 ### Report
 
-A report is what a subcommand of the `redsun` command prints when you give it
-`--json`: one JSON object written for a program to read, where the same
-subcommand without `--json` prints text for you. Every report starts with the same keys, which
-[The `redsun` command](../reference/command-line.md#reports) lists.
+A report is what one of the `redsun` command's commands for tools prints:
+one JSON object written for a program to read. Every report starts with the
+same keys, which [The `redsun` command](../reference/command-line.md#reports)
+lists.
 
 ### Run
 
