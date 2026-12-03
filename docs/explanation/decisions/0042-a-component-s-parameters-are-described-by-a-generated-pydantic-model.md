@@ -70,8 +70,9 @@ class MyMotor(Device):
       "calibration": {"$ref": "#/$defs/Calibration"}
     },
     "allOf": [
-      {"anyOf": [{"required": ["prefix"]}, {"required": ["service"]},
-                 {"required": ["services"], "properties": {"services": {"required": ["prefix"]}}}]},
+      {"anyOf": [{"required": ["prefix"]},
+                 {"required": ["services"], "properties": {"services": {"required": ["prefix"]}}},
+                 {"required": ["service"]}]},
       {"anyOf": [{"required": ["calibration"]},
                  {"required": ["services"], "properties": {"services": {"required": ["calibration"]}}}]}
     ]
