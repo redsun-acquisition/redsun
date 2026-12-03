@@ -19,7 +19,7 @@ from ._reports import (
     Refusal,
 )
 from .session._base import HELD
-from .session._factories import parameters_of
+from .session._factories import is_model, parameters_of
 from .session._plugins import installed, resolve
 
 if TYPE_CHECKING:
@@ -133,8 +133,9 @@ def entry_schema(
 
     The plugin keys are fixed to this entry. A model-type key the session may
     fill is not required. A required keyword of a device may also come from
-    a service, through `services` or, for `prefix`, through `service`, but a
-    device entry giving a keyword both ways, or `service` with `services` or
+    a service, through `services` or, for `prefix`, through `service`, unless
+    its type is a model, which a service's prefix cannot give. A device entry
+    giving a keyword both ways, or `service` together with `services` or
     `prefix`, is refused.
     """
     # a default pydantic cannot write as JSON is left out of the schema
@@ -149,7 +150,12 @@ def entry_schema(
         key for key in schema.get("required", []) if key not in parameters.shareable
     ]
     if group == "devices":
-        keywords = [key for key in required if key in parameters.fields]
+        # a service gives a prefix string, which a model type refuses
+        keywords = [
+            key
+            for key in required
+            if key in parameters.fields and not is_model(parameters.fields[key][0])
+        ]
         required = [key for key in required if key not in keywords]
         schema["allOf"] = [
             *({"anyOf": alternatives(key)} for key in keywords),

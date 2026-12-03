@@ -173,13 +173,17 @@ def test_a_device_schema_refuses_what_the_build_refuses(
 
 @pytest.mark.parametrize(
     ("entry", "valid"),
-    [({}, False), ({"calibration": {"offset": 1.0}}, True)],
-    ids=["missing", "given"],
+    [
+        ({}, False),
+        ({"calibration": {"offset": 1.0}}, True),
+        ({"services": {"calibration": "ioc"}}, False),
+    ],
+    ids=["missing", "given", "service"],
 )
 def test_a_device_takes_a_model_type_key_from_the_file(
     mock_plugin: None, entry: dict[str, object], valid: bool
 ) -> None:
-    """Require a device's model-type key in the file, since the session fills nothing of a device."""
+    """Require a device's model-type key in the file, since neither the session nor a service fills it."""
     report = describe_report("mock-bundle")
 
     full = {
@@ -188,7 +192,9 @@ def test_a_device_takes_a_model_type_key_from_the_file(
         "prefix": "X:",
         **entry,
     }
-    assert Draft202012Validator(schema_of(report, "calibrated")).is_valid(full) is valid
+    schema = schema_of(report, "calibrated")
+    assert Draft202012Validator(schema).is_valid(full) is valid
+    assert "calibration" in schema["required"]
 
 
 @pytest.mark.parametrize(("step", "valid"), [(0, False), (2, True)])
