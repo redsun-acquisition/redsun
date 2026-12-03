@@ -133,7 +133,9 @@ def entry_schema(
 
     The plugin keys are fixed to this entry. A model-type key the session may
     fill is not required. A required keyword of a device may also come from
-    a service, through `services` or, for `prefix`, through `service`.
+    a service, through `services` or, for `prefix`, through `service`, but a
+    device entry giving a keyword both ways, or `service` with `services` or
+    `prefix`, is refused.
     """
     # a default pydantic cannot write as JSON is left out of the schema
     with warnings.catch_warnings():
@@ -149,8 +151,12 @@ def entry_schema(
     if group == "devices":
         keywords = [key for key in required if key in parameters.fields]
         required = [key for key in required if key not in keywords]
-        if keywords:
-            schema["allOf"] = [{"anyOf": alternatives(key)} for key in keywords]
+        schema["allOf"] = [
+            *({"anyOf": alternatives(key)} for key in keywords),
+            {"not": {"required": ["service", "services"]}},
+            {"not": {"required": ["prefix", "service"]}},
+            *({"not": given_both_ways(key)} for key in parameters.fields),
+        ]
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
     return schema
@@ -160,8 +166,21 @@ def alternatives(keyword: str) -> list[dict[str, Any]]:
     """Return the ways a device entry can give *keyword*: itself, or through a service."""
     ways: list[dict[str, Any]] = [
         {"required": [keyword]},
-        {"required": ["services"], "properties": {"services": {"required": [keyword]}}},
+        {
+            "required": ["services"],
+            "properties": {"services": {"type": "object", "required": [keyword]}},
+        },
     ]
     if keyword == "prefix":
-        ways.append({"required": ["service"]})
+        ways.append(
+            {"required": ["service"], "properties": {"service": {"type": "string"}}}
+        )
     return ways
+
+
+def given_both_ways(keyword: str) -> dict[str, Any]:
+    """Return the schema of a device entry giving *keyword* itself and through `services`."""
+    return {
+        "required": [keyword, "services"],
+        "properties": {"services": {"type": "object", "required": [keyword]}},
+    }

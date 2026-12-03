@@ -10,6 +10,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from redsun import Session
+from redsun._check import check_report
 from redsun._describe import describe_report
 from redsun.catalog import CatalogAddress
 from redsun.compute._pool import PoolExecutor
@@ -126,6 +127,48 @@ def test_a_device_keyword_may_come_from_a_service(
 
     full = {"plugin_name": "mock-bundle", "plugin_id": "prefixed", **entry}
     assert Draft202012Validator(schema).is_valid(full) is valid
+
+
+@pytest.mark.parametrize(
+    ("plugin_id", "entry"),
+    [
+        ("prefixed", {"services": None}),
+        ("prefixed", {"service": None}),
+        ("prefixed", {"service": "ioc", "prefix": "X:"}),
+        ("prefixed", {"service": "ioc", "services": {"prefix": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"prefix": "ioc"}}),
+        ("mock-stage", {"axis": "Y", "services": {"axis": "ioc"}}),
+    ],
+    ids=[
+        "services-null",
+        "service-null",
+        "service-and-prefix",
+        "service-and-services",
+        "prefix-both-ways",
+        "optional-both-ways",
+    ],
+)
+def test_a_device_schema_refuses_what_the_build_refuses(
+    mock_plugin: None, plugin_id: str, entry: dict[str, object]
+) -> None:
+    """Refuse in the described schema each device entry the build refuses."""
+    device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
+    schema = schema_of(describe_report("mock-bundle"), plugin_id)
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {
+                    "ioc": {"plugin_name": "mock-bundle", "plugin_id": "stand-in"}
+                },
+                "devices": {"d": device},
+            }
+        ]
+    )
+
+    assert not Draft202012Validator(schema).is_valid(device)
+    failed = [c.name for c in report.components if c.status == "failed"]
+    assert failed == ["d"] or [r.kind for r in report.refusals] == ["session"]
 
 
 @pytest.mark.parametrize(
