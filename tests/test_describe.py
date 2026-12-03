@@ -97,7 +97,7 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
         ("devices", False),
     }
     assert set(described.notes or {}) == {"scale", "missing"}
-    assert report.problems == []
+    assert report.refusals == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
     assert failed == {"described", "mapped", "unreadable"}
 
@@ -109,7 +109,7 @@ def test_a_component_that_builds_keeps_its_notes(mock_plugin: None) -> None:
     [noted] = [c for c in report.components if c.plugin_id == "noted"]
     assert noted.status == "passed"
     assert set(noted.notes or {}) == {"gain", "later"}
-    assert report.problems == []
+    assert report.refusals == []
 
 
 @pytest.mark.parametrize(
@@ -165,11 +165,11 @@ def test_a_limit_is_enforced_by_the_schema(
     assert Draft202012Validator(schema).is_valid(full) is valid
 
 
-def test_an_unknown_plugin_is_a_manifest_problem(mock_plugin: None) -> None:
+def test_an_unknown_plugin_is_a_manifest_refusal(mock_plugin: None) -> None:
     """Report a plugin that is not installed, with no components."""
     report = describe_report("nope")
 
-    assert [(p.kind, p.where) for p in report.problems] == [("manifest", "nope")]
+    assert [(p.kind, p.where) for p in report.refusals] == [("manifest", "nope")]
     assert report.components == []
 
 

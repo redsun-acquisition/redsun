@@ -17,7 +17,7 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import SKIPPED, CheckReport, Component, Lookup, Problem
+from ._reports import SKIPPED, CheckReport, Component, Lookup, Refusal
 from ._structural import without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
@@ -41,8 +41,8 @@ ORDER: dict[Status, int] = {"passed": 0, "undecided": 1, "failed": 2}
 
 def check_report(files: Sequence[Source]) -> CheckReport:
     """Return what building *files* would find, found without building them."""
-    problems = [
-        Problem(kind="manifest", where=found.name, message=found.problem)
+    refusals = [
+        Refusal(kind="manifest", where=found.name, message=found.problem)
         for found in survey()
         if found.manifest is None
     ]
@@ -59,24 +59,24 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         yaml.YAMLError,
     ) as e:
         return CheckReport(
-            problems=[*problems, Problem(kind="session", where=where, message=str(e))],
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))],
             skipped=list(SKIPPED),
         )
     try:
         config = session._read()
     except ConfigurationError as e:
         return CheckReport(
-            problems=[*problems, *value_problems(e)], skipped=list(SKIPPED)
+            refusals=[*refusals, *value_refusals(e)], skipped=list(SKIPPED)
         )
     # RuntimeError covers HookError and the missing packages of a catalog
     except (ImportError, RuntimeError, TypeError, ValueError) as e:
         return CheckReport(
-            problems=[*problems, Problem(kind="session", where=where, message=str(e))],
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))],
             skipped=list(SKIPPED),
         )
     found, decided = constructor_findings(session, config)
     return CheckReport(
-        problems=[*problems, *found],
+        refusals=[*refusals, *found],
         skipped=list(SKIPPED),
         components=list(components(session, config, decided)),
         lookups=[
@@ -88,13 +88,13 @@ def check_report(files: Sequence[Source]) -> CheckReport:
     )
 
 
-def value_problems(error: ConfigurationError) -> list[Problem]:
-    """Return one `value` problem for each line *error* lists."""
-    problems = []
+def value_refusals(error: ConfigurationError) -> list[Refusal]:
+    """Return one `value` refusal for each line *error* lists."""
+    refusals = []
     for line in error.problems:
         where, _, message = line.partition(": ")
-        problems.append(Problem(kind="value", where=where, message=message))
-    return problems
+        refusals.append(Refusal(kind="value", where=where, message=message))
+    return refusals
 
 
 def class_path(cls: type) -> str | None:
@@ -220,21 +220,21 @@ def components(
 
 def constructor_findings(
     session: Session, config: SessionFile
-) -> tuple[list[Problem], dict[str, tuple[Status, str]]]:
+) -> tuple[list[Refusal], dict[str, tuple[Status, str]]]:
     """Check the constructor keys of each device, presenter and view against its class.
 
-    Returns a `value` problem for each value of the wrong type or outside its
+    Returns a `value` refusal for each value of the wrong type or outside its
     limits, and the status of each component its keys decide. A device
     missing a key, or asking for one no file can give, is `failed`. A
     presenter or view missing a key the session cannot fill stops the build,
-    so it is `failed` with a `session` problem; one missing a key the session
+    so it is `failed` with a `session` refusal; one missing a key the session
     fills only if something provides its model type, or one a provider of
     the session shares, is `undecided`. Values are checked as the file can
     write them, so `"5"` is no number although `pydantic` would convert it. A
     component the build's reading already refused, or whose class cannot be
     described, is left out.
     """
-    problems: list[Problem] = []
+    refusals: list[Refusal] = []
     decided: dict[str, tuple[Status, str]] = {}
     shared = shared_types(
         [*type(session).providers, *load_providers(config.providers).values()]
@@ -280,8 +280,8 @@ def constructor_findings(
             key = ".".join(map(str, found["loc"]))
             # a field missing inside a given value is a wrong value, not a missing key
             if found["type"] != "missing" or len(found["loc"]) > 1:
-                problems.append(
-                    Problem(kind="value", where=f"{path}.{key}", message=found["msg"])
+                refusals.append(
+                    Refusal(kind="value", where=f"{path}.{key}", message=found["msg"])
                 )
             elif key in providers:
                 undecided.append(
@@ -299,8 +299,8 @@ def constructor_findings(
                 missing.append(key)
         if missing and not device:
             hints = [(key, parameters.fields[key][0]) for key in missing]
-            problems.append(
-                Problem(
+            refusals.append(
+                Refusal(
                     kind="session",
                     where=path,
                     message=unanswered_message(declaration.name, hints),
@@ -311,7 +311,7 @@ def constructor_findings(
             decided[declaration.name] = ("failed", reason)
         elif undecided:
             decided[declaration.name] = ("undecided", "; ".join(undecided))
-    return problems, decided
+    return refusals, decided
 
 
 def shared_types(providers: Iterable[type]) -> set[object]:

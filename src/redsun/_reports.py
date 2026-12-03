@@ -37,22 +37,21 @@ SKIPPED: Final = (
 """What a check without a build cannot see, as `CheckReport.skipped` lists it."""
 
 
-class Problem(BaseModel, frozen=True, use_attribute_docstrings=True):
-    """Something a command found wrong."""
+class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
+    """Something a command refused: a manifest, a value or a session."""
 
-    kind: Literal["manifest", "value", "session", "parameter"]
-    """What the problem is about.
+    kind: str = Field(examples=["manifest", "value", "session"])
+    """What was refused; a reader treats a kind it does not know as any other refusal.
 
     `manifest` is a plugin manifest that was skipped, or a plugin or entry
     that was not found; `value` a value of a session file that is refused,
-    or that breaks the type or the limits its class declares;
-    `session` a session that cannot be made or read at all, or an entry
-    missing a key without which the build stops; and `parameter` a
-    constructor parameter that cannot be described.
+    or that breaks the type or the limits its class declares; and `session`
+    a session that cannot be made or read at all, or an entry missing a key
+    without which the build stops.
     """
 
     where: str
-    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`."""
+    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build."""
 
     message: str
     """What is wrong, as `redsun` logs it."""
@@ -98,8 +97,8 @@ class Report(BaseModel, frozen=True, use_attribute_docstrings=True):
     redsun_version: str = Field(default_factory=lambda: __version__)
     """The version of `redsun` that wrote the report."""
 
-    problems: list[Problem] = Field(default_factory=list)
-    """What the command found wrong, empty when nothing is."""
+    refusals: list[Refusal] = Field(default_factory=list)
+    """What the command refused, empty when nothing is."""
 
     def to_json(self) -> str:
         """Return the report as the JSON the command prints."""
@@ -235,13 +234,13 @@ class DescribeReport(Report, frozen=True):
 
 
 def plugins_report() -> PluginsReport:
-    """Return the installed plugins, with a problem for each manifest that was skipped."""
+    """Return the installed plugins, with a refusal for each manifest that was skipped."""
     plugins = []
-    problems = []
+    refusals = []
     for found in survey():
         if found.manifest is None:
-            problems.append(
-                Problem(kind="manifest", where=found.name, message=found.problem)
+            refusals.append(
+                Refusal(kind="manifest", where=found.name, message=found.problem)
             )
             continue
         entries = []
@@ -268,7 +267,7 @@ def plugins_report() -> PluginsReport:
                 entries=entries,
             )
         )
-    return PluginsReport(problems=problems, plugins=plugins)
+    return PluginsReport(refusals=refusals, plugins=plugins)
 
 
 def report_schemas() -> dict[str, dict[str, Any]]:

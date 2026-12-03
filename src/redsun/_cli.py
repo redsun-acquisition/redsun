@@ -264,23 +264,23 @@ def plugins(arguments: CommandArguments) -> int:
 
 
 def describe(arguments: CommandArguments) -> int:
-    """Print the keys each device, presenter and view of a plugin takes, and return 1 on a problem or a failure."""
+    """Print the keys each device, presenter and view of a plugin takes, and return 1 on a refusal or a failure."""
     with quiet_logs():
         report = describe_report(arguments.plugin)
     print_report(report)
     failed = any(c.status == "failed" for c in report.components)
-    return 1 if report.problems or failed else 0
+    return 1 if report.refusals or failed else 0
 
 
 def check(arguments: CommandArguments) -> int:
-    """Print whether the session the files describe would build, and return 1 on a problem or a failure."""
+    """Print whether the session the files describe would build, and return 1 on a refusal or a failure."""
     with quiet_logs():
         report = check_report(arguments.files)
     print_report(report)
     failed = any(c.status == "failed" for c in report.components) or any(
         lookup.status == "failed" for lookup in report.lookups
     )
-    return 1 if report.problems or failed else 0
+    return 1 if report.refusals or failed else 0
 
 
 def stdin_is_pipe() -> bool:

@@ -16,7 +16,7 @@ from ._reports import (
     Described,
     DescribedGroup,
     DescribeReport,
-    Problem,
+    Refusal,
     SessionParameter,
 )
 from .session._base import HELD
@@ -51,7 +51,7 @@ def describe_report(plugin_name: str) -> DescribeReport:
         )
         return DescribeReport(
             plugin_name=plugin_name,
-            problems=[Problem(kind="manifest", where=plugin_name, message=message)],
+            refusals=[Refusal(kind="manifest", where=plugin_name, message=message)],
         )
     components = [
         described(plugin_name, group, entry_id, listed)

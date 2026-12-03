@@ -6,8 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
-from redsun._reports import CheckReport, Component, report_schemas
+from redsun._reports import CheckReport, Component, Refusal, report_schemas
 
 SCHEMAS = Path(__file__).parent.parent.parent / "schemas"
 
@@ -50,3 +51,14 @@ def test_a_check_report_prints_a_component_s_class_under_the_key_class() -> None
     )
 
     assert '"class": "mylab.devices:MyMotor"' in report.to_json()
+
+
+def test_a_kind_added_later_still_matches_the_schema() -> None:
+    """Accept a refusal of a kind this release does not write, as a reader of an older schema must."""
+    report = CheckReport(
+        refusals=[Refusal(kind="later-kind", where="x", message="m")], skipped=[]
+    )
+
+    Draft202012Validator(report_schemas()["check-report"]).validate(
+        json.loads(report.to_json())
+    )

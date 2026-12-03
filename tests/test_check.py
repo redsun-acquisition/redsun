@@ -131,7 +131,7 @@ def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
     assert m2.class_path == "mock_bundle.presenters:MockMotorPresenter"
     [fast] = [c for c in report.components if c.name == "fast"]
     assert fast.reason is not None and "speed" in fast.reason
-    assert report.problems == []
+    assert report.refusals == []
 
 
 @pytest.mark.parametrize(
@@ -165,10 +165,10 @@ def test_a_check_records_each_component_and_lookup(mock_plugin: None) -> None:
 def test_what_stops_a_check(
     mock_plugin: None, config: dict[str, Any], kind: str
 ) -> None:
-    """Report one problem and no records for a file that cannot be read at all."""
+    """Report one refusal and no records for a file that cannot be read at all."""
     report = check_report([config])
 
-    assert [problem.kind for problem in report.problems] == [kind]
+    assert [refusal.kind for refusal in report.refusals] == [kind]
     assert report.components == []
     assert report.lookups == []
 
@@ -176,7 +176,7 @@ def test_what_stops_a_check(
 def test_a_catalog_without_tiled_stops_a_check(
     mock_plugin: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Report a catalog the installed packages cannot serve as a session problem."""
+    """Report a catalog the installed packages cannot serve as a session refusal."""
     find_spec = importlib.util.find_spec
     monkeypatch.setattr(
         "importlib.util.find_spec",
@@ -185,20 +185,20 @@ def test_a_catalog_without_tiled_stops_a_check(
 
     report = check_report([{"session": "s", "storage": {"catalog": {}}}])
 
-    [problem] = report.problems
-    assert problem.kind == "session"
-    assert "'tiled'" in problem.message
+    [refusal] = report.refusals
+    assert refusal.kind == "session"
+    assert "'tiled'" in refusal.message
 
 
 def test_a_file_that_is_not_yaml_stops_a_check(tmp_path: Path) -> None:
-    """Report a file that cannot be parsed as a session problem."""
+    """Report a file that cannot be parsed as a session refusal."""
     broken = tmp_path / "session.yaml"
     broken.write_text("session: s\ndevices: {\n")
 
     report = check_report([broken])
 
-    [problem] = report.problems
-    assert problem.kind == "session"
+    [refusal] = report.refusals
+    assert refusal.kind == "session"
 
 
 def test_a_device_naming_an_undeclared_service_fails(mock_plugin: None) -> None:
@@ -255,23 +255,23 @@ def test_a_check_records_each_provider(mock_plugin: None) -> None:
 def test_a_file_for_a_frontend_not_installed_stops_a_check(
     mock_plugin: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Report a frontend whose packages are missing as a session problem, naming the extra."""
+    """Report a frontend whose packages are missing as a session refusal, naming the extra."""
     monkeypatch.setitem(sys.modules, "redsun.qt", None)
 
     report = check_report([{"session": "s", "frontend": "qt"}])
 
-    [problem] = report.problems
-    assert problem.kind == "session"
-    assert "'pyqt'" in problem.message
+    [refusal] = report.refusals
+    assert refusal.kind == "session"
+    assert "'pyqt'" in refusal.message
 
 
-def test_a_skipped_manifest_is_a_problem_of_the_check(
+def test_a_skipped_manifest_is_a_refusal_of_the_check(
     a_bad_plugin_beside_a_good_one: None,
 ) -> None:
     """Report a manifest discovery skipped, as `redsun plugins` does."""
     report = check_report([{"session": "s"}])
 
-    assert [(p.kind, p.where) for p in report.problems] == [("manifest", "bad-bundle")]
+    assert [(p.kind, p.where) for p in report.refusals] == [("manifest", "bad-bundle")]
 
 
 def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:
@@ -348,13 +348,13 @@ def test_a_check_validates_constructor_values(mock_plugin: None) -> None:
     assert records(report)["bare"] == "failed"
     assert records(report)["served"] == "passed"
     assert records(report)["d"] == "undecided"
-    assert [(p.kind, p.where) for p in report.problems] == [
+    assert [(p.kind, p.where) for p in report.refusals] == [
         ("value", "presenters.d.step")
     ]
 
 
 def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> None:
-    """Report a `session` problem for a presenter missing a `str` key, and pass one missing an optional key."""
+    """Report a `session` refusal for a presenter missing a `str` key, and pass one missing an optional key."""
     report = check_report(
         [
             {
@@ -368,9 +368,9 @@ def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> N
     )
 
     assert records(report) == {"p": "failed", "q": "passed"}
-    [problem] = report.problems
-    assert (problem.kind, problem.where) == ("session", "presenters.p")
-    assert "'label' (str)" in problem.message
+    [refusal] = report.refusals
+    assert (refusal.kind, refusal.where) == ("session", "presenters.p")
+    assert "'label' (str)" in refusal.message
 
 
 def test_a_device_is_checked_as_given_nothing_by_type(mock_plugin: None) -> None:
@@ -391,11 +391,11 @@ def test_a_device_is_checked_as_given_nothing_by_type(mock_plugin: None) -> None
     assert reasons["c"] == ("failed", "missing 'calibration'")
     status, reason = reasons["m"]
     assert status == "failed" and reason is not None and "'devices'" in reason
-    assert report.problems == []
+    assert report.refusals == []
 
 
-def test_a_value_problem_points_at_the_key_written(mock_plugin: None) -> None:
-    """Point a stack half's value problem at its stack and role, and report a model value missing a field."""
+def test_a_value_refusal_points_at_the_key_written(mock_plugin: None) -> None:
+    """Point a stack half's value refusal at its stack and role, and report a model value missing a field."""
     report = check_report(
         [
             {
@@ -414,7 +414,7 @@ def test_a_value_problem_points_at_the_key_written(mock_plugin: None) -> None:
         ]
     )
 
-    assert sorted((p.kind, p.where) for p in report.problems) == [
+    assert sorted((p.kind, p.where) for p in report.refusals) == [
         ("value", "presenters.d.calibration.offset"),
         ("value", "stacks.st.presenter.step"),
     ]
@@ -437,7 +437,7 @@ def test_a_value_the_file_cannot_write_as_its_type_is_refused(
         ]
     )
 
-    assert sorted((p.kind, p.where) for p in report.problems) == [
+    assert sorted((p.kind, p.where) for p in report.refusals) == [
         ("value", "presenters.d.step"),
         ("value", "presenters.q.note"),
     ]
@@ -458,9 +458,9 @@ def test_a_key_a_provider_shares_is_undecided(mock_plugin: None) -> None:
     alone = check_report([{"session": "s", **rooted}])
 
     assert records(shared)["r"] == "undecided"
-    assert shared.problems == []
+    assert shared.refusals == []
     assert records(alone)["r"] == "failed"
-    assert [p.kind for p in alone.problems] == ["session"]
+    assert [p.kind for p in alone.refusals] == ["session"]
 
 
 def test_an_annotation_that_cannot_be_read_fails_the_component(
