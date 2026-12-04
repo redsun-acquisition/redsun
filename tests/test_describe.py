@@ -241,6 +241,27 @@ def test_a_device_takes_a_model_type_key_from_the_file(
     assert "calibration" in schema["required"]
 
 
+@pytest.mark.parametrize("key", ["maybe", "later"])
+def test_a_service_gives_no_device_key_whose_type_is_a_model(
+    mock_plugin: None, key: str
+) -> None:
+    """Refuse a service for a device key typed as an optional model, or as a model whose schema `pydantic` cannot write."""
+    schema = schema_of(describe_report("mock-bundle"), "modelled")
+    entry = {
+        "plugin_name": "mock-bundle",
+        "plugin_id": "modelled",
+        "prefix": "X:",
+        "maybe": None,
+        "later": 1.0,
+    }
+    del entry[key]
+
+    assert key in schema["required"]
+    assert not Draft202012Validator(schema).is_valid(
+        {**entry, "services": {key: "ioc"}}
+    )
+
+
 @pytest.mark.parametrize(("step", "valid"), [(0, False), (2, True)])
 def test_a_limit_is_enforced_by_the_schema(
     mock_plugin: None, step: float, valid: bool

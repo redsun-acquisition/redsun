@@ -99,6 +99,16 @@ class CalibratedDevice(Device):
         super().__init__(name=name)
 
 
+class ModelledDevice(Device):
+    """A device taking an optional model, and a model whose schema `pydantic` cannot write."""
+
+    def __init__(
+        self, prefix: str, maybe: Calibration | None, later: Later, name: str = ""
+    ) -> None:
+        self.prefix = prefix
+        super().__init__(name=name)
+
+
 class MappedDevice(Device):
     """A device asking for the device map, which the session never gives a device."""
 

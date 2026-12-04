@@ -20,7 +20,7 @@ from ._reports import (
 )
 from .session._base import HELD
 from .session._declarations import SESSION_KEYWORDS
-from .session._factories import is_model, parameters_of
+from .session._factories import parameters_of
 from .session._plugins import installed, resolve
 
 if TYPE_CHECKING:
@@ -157,7 +157,7 @@ def entry_schema(
         keywords = [
             key
             for key in required
-            if key in parameters.fields and not is_model(parameters.fields[key][0])
+            if key in parameters.fields and key not in parameters.models
         ]
         required = [key for key in required if key not in keywords]
         mapped = (

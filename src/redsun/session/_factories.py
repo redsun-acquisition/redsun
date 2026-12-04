@@ -346,6 +346,9 @@ class Parameters:
     shareable: dict[str, Any]
     """The required keys of a presenter or view whose type a provider may share, with their annotations; the session may fill them instead of the file."""
 
+    models: frozenset[str]
+    """The keys of a device whose type is a model, which a service's prefix string cannot give."""
+
     notes: dict[str, str]
     """What could not be described of a parameter, by its name."""
 
@@ -438,6 +441,7 @@ def parameters_of(
         raise TypeError(f"cannot read the signature of {cls.__qualname__}") from error
     fields: dict[str, tuple[Any, Any]] = {}
     shareable: dict[str, Any] = {}
+    models: set[str] = set()
     notes: dict[str, str] = {}
     takes_any = False
     refusals: list[str] = []
@@ -489,6 +493,8 @@ def parameters_of(
             continue
         if device and pname == "path_provider":
             continue
+        if device and is_model(without_none(unwrap(annotation))):
+            models.add(pname)
         if not device and default is ... and is_optional(annotation):
             default = None
         required = default is ...
@@ -518,6 +524,7 @@ def parameters_of(
     return Parameters(
         fields=fields,
         shareable=shareable,
+        models=frozenset(models),
         notes=notes,
         open=takes_any,
         refusal="; ".join(refusals) or None,
