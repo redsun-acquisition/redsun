@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
-    from redsun._reports import DescribeReport
+    from redsun._reports import CheckReport, DescribeReport
 
 
 @pytest.fixture
@@ -47,6 +47,21 @@ def schema_of(report: DescribeReport, plugin_id: str) -> dict[str, Any]:
     [component] = [c for c in report.components if c.plugin_id == plugin_id]
     assert component.json_schema is not None
     return component.json_schema
+
+
+def check_of(device: dict[str, object]) -> CheckReport:
+    """Return the check of a session declaring *device* as `d`, beside a service `ioc`."""
+    return check_report(
+        [
+            {
+                "session": "s",
+                "services": {
+                    "ioc": {"plugin_name": "mock-bundle", "plugin_id": "stand-in"}
+                },
+                "devices": {"d": device},
+            }
+        ]
+    )
 
 
 def test_held_names_every_type_the_session_holds_itself() -> None:
@@ -154,21 +169,36 @@ def test_a_device_schema_refuses_what_the_build_refuses(
     """Refuse in the described schema each device entry the build refuses."""
     device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
     schema = schema_of(describe_report("mock-bundle"), plugin_id)
-    report = check_report(
-        [
-            {
-                "session": "s",
-                "services": {
-                    "ioc": {"plugin_name": "mock-bundle", "plugin_id": "stand-in"}
-                },
-                "devices": {"d": device},
-            }
-        ]
-    )
+    report = check_of(device)
 
     assert not Draft202012Validator(schema).is_valid(device)
     failed = [c.name for c in report.components if c.status == "failed"]
     assert failed == ["d"] or [r.kind for r in report.refusals] == ["session"]
+
+
+@pytest.mark.parametrize(
+    ("plugin_id", "entry"),
+    [
+        ("prefixed", {"prefix": "X:", "service": None}),
+        ("prefixed", {"service": "ioc", "services": None}),
+        ("prefixed", {"service": None, "services": {"prefix": "ioc"}}),
+    ],
+    ids=[
+        "prefix-and-null-service",
+        "service-and-null-services",
+        "null-service-and-services",
+    ],
+)
+def test_a_device_schema_accepts_what_the_build_accepts(
+    mock_plugin: None, plugin_id: str, entry: dict[str, object]
+) -> None:
+    """Accept in the described schema a device entry the build accepts, with `service` or `services` null."""
+    device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
+    schema = schema_of(describe_report("mock-bundle"), plugin_id)
+    report = check_of(device)
+
+    assert Draft202012Validator(schema).is_valid(device)
+    assert [c.status for c in report.components if c.name == "d"] == ["passed"]
 
 
 @pytest.mark.parametrize(

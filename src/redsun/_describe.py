@@ -159,8 +159,22 @@ def entry_schema(
         required = [key for key in required if key not in keywords]
         schema["allOf"] = [
             *({"anyOf": alternatives(key)} for key in keywords),
-            {"not": {"required": ["service", "services"]}},
-            {"not": {"required": ["prefix", "service"]}},
+            # the build lets a null `service` or `services` stand for none
+            {
+                "not": {
+                    "required": ["service", "services"],
+                    "properties": {
+                        "service": {"type": "string"},
+                        "services": {"type": "object"},
+                    },
+                }
+            },
+            {
+                "not": {
+                    "required": ["prefix", "service"],
+                    "properties": {"service": {"type": "string"}},
+                }
+            },
             *({"not": given_both_ways(key)} for key in parameters.fields),
         ]
     schema["required"] = ["plugin_name", "plugin_id", *required]
