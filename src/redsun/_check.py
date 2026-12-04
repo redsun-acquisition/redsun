@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from contextlib import suppress
 from itertools import chain
 from typing import TYPE_CHECKING, Literal
@@ -10,7 +11,6 @@ import yaml
 from pydantic import PydanticUserError, ValidationError
 from pydantic_core import to_json
 
-from redsun import __version__
 from redsun.errors import ConfigurationError, PluginError
 from redsun.path_provider import PATH_PROVIDER_PORT, SessionPathProvider
 
@@ -18,15 +18,15 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import FORMAT, SKIPPED, CheckReport, Component, Lookup, Problem
-from ._structural import without_none
+from ._reports import CheckReport, Component, Lookup, Refusal
+from ._structural import unwrap, without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
 from .session._base import HELD, Session, unaccepted, unanswered_message
 from .session._declarations import Layer
 from .session._factories import parameters_of
 from .session._layout import resolved_layout
-from .session._plugins import load_providers, manifest, resolve
+from .session._plugins import load_providers, resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -42,8 +42,8 @@ ORDER: dict[Status, int] = {"passed": 0, "undecided": 1, "failed": 2}
 
 def check_report(files: Sequence[Source]) -> CheckReport:
     """Return what building *files* would find, found without building them."""
-    problems = [
-        Problem(kind="manifest", where=found.name, message=found.problem)
+    refusals = [
+        Refusal(kind="manifest", where=found.name, message=found.problem)
         for found in survey()
         if found.manifest is None
     ]
@@ -59,17 +59,21 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         ValueError,
         yaml.YAMLError,
     ) as e:
-        return report([*problems, Problem(kind="session", where=where, message=str(e))])
+        return CheckReport(
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))]
+        )
     try:
         config = session._read()
     except ConfigurationError as e:
-        return report([*problems, *value_problems(e)])
+        return CheckReport(refusals=[*refusals, *value_refusals(e)])
     # RuntimeError covers HookError and the missing packages of a catalog
     except (ImportError, RuntimeError, TypeError, ValueError) as e:
-        return report([*problems, Problem(kind="session", where=where, message=str(e))])
+        return CheckReport(
+            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))]
+        )
     found, decided = constructor_findings(session, config)
-    return report(
-        [*problems, *found],
+    return CheckReport(
+        refusals=[*refusals, *found],
         components=list(components(session, config, decided)),
         lookups=[
             *layout_lookups(session),
@@ -80,30 +84,13 @@ def check_report(files: Sequence[Source]) -> CheckReport:
     )
 
 
-def report(
-    problems: list[Problem],
-    *,
-    components: list[Component] | None = None,
-    lookups: list[Lookup] | None = None,
-) -> CheckReport:
-    """Return a report of *problems* and, when reading went through, its records."""
-    return CheckReport(
-        redsun=__version__,
-        format=FORMAT,
-        problems=problems,
-        components=components or [],
-        lookups=lookups or [],
-        skipped=list(SKIPPED),
-    )
-
-
-def value_problems(error: ConfigurationError) -> list[Problem]:
-    """Return one `value` problem for each line *error* lists."""
-    problems = []
+def value_refusals(error: ConfigurationError) -> list[Refusal]:
+    """Return one `value` refusal for each line *error* lists."""
+    refusals = []
     for line in error.problems:
         where, _, message = line.partition(": ")
-        problems.append(Problem(kind="value", where=where, message=message))
-    return problems
+        refusals.append(Refusal(kind="value", where=where, message=message))
+    return refusals
 
 
 def class_path(cls: type) -> str | None:
@@ -178,17 +165,6 @@ def components(
         why = None if failure is None else str(failure)
         if failure is None and declaration.name in decided:
             status, why = decided[declaration.name]
-        unfollowed = "; ".join(
-            f"links no service for {keyword!r}; its plugin suggests service "
-            f"{service_id!r}"
-            for keyword, service_id in unfollowed_suggestions(
-                declaration, entry
-            ).items()
-        )
-        if unfollowed and status == "passed":
-            status, why = "undecided", unfollowed
-        elif unfollowed:
-            why = unfollowed if why is None else f"{why}; {unfollowed}"
         yield component(declaration.name, group, declaration.cls, entry, status, why)
     for stack in session._stacks.values():
         yield component(
@@ -229,21 +205,22 @@ def components(
 
 def constructor_findings(
     session: Session, config: SessionFile
-) -> tuple[list[Problem], dict[str, tuple[Status, str]]]:
+) -> tuple[list[Refusal], dict[str, tuple[Status, str]]]:
     """Check the constructor keys of each device, presenter and view against its class.
 
-    Returns a `value` problem for each value of the wrong type or outside its
-    limits, and the status of each component its keys decide. A device
+    Returns a `value` refusal for each value of the wrong type or outside its
+    limits, a service's prefix mapped to a device key whose type is a model
+    among them, and the status of each component its keys decide. A device
     missing a key, or asking for one no file can give, is `failed`. A
     presenter or view missing a key the session cannot fill stops the build,
-    so it is `failed` with a `session` problem; one missing a key the session
+    so it is `failed` with a `session` refusal; one missing a key the session
     fills only if something provides its model type, or one a provider of
     the session shares, is `undecided`. Values are checked as the file can
     write them, so `"5"` is no number although `pydantic` would convert it. A
     component the build's reading already refused, or whose class cannot be
     described, is left out.
     """
-    problems: list[Problem] = []
+    refusals: list[Refusal] = []
     decided: dict[str, tuple[Status, str]] = {}
     shared = shared_types(
         [*type(session).providers, *load_providers(config.providers).values()]
@@ -271,6 +248,17 @@ def constructor_findings(
         if parameters.refusal is not None:
             decided[declaration.name] = ("failed", parameters.refusal)
             continue
+        path = entry_path(declaration, halves)
+        refusals.extend(
+            Refusal(
+                kind="value",
+                where=f"{path}.services.{key}",
+                message=f"service {service!r} gives a prefix string, which the "
+                f"model type of {key!r} refuses",
+            )
+            for key, service in declaration.services.items()
+            if key in parameters.models
+        )
         try:
             # the build hands the file's values over unconverted
             model.model_validate_json(
@@ -279,23 +267,22 @@ def constructor_findings(
             continue
         except ValidationError as error:
             errors = error.errors()
-        path = entry_path(declaration, halves)
-        providers = {
-            filled.name: filled.type for filled in parameters.filled if filled.file
-        }
         missing: list[str] = []
         undecided: list[str] = []
         for found in errors:
             key = ".".join(map(str, found["loc"]))
             # a field missing inside a given value is a wrong value, not a missing key
             if found["type"] != "missing" or len(found["loc"]) > 1:
-                problems.append(
-                    Problem(kind="value", where=f"{path}.{key}", message=found["msg"])
+                refusals.append(
+                    Refusal(kind="value", where=f"{path}.{key}", message=found["msg"])
                 )
-            elif key in providers:
+            elif key in parameters.shareable:
+                shared_type = inspect.formatannotation(
+                    unwrap(parameters.shareable[key])
+                )
                 undecided.append(
                     f"the session fills {key!r} only if something provides "
-                    f"{providers[key]}, and the build stops otherwise"
+                    f"{shared_type}, and the build stops otherwise"
                 )
             elif key in declaration.services:
                 continue
@@ -308,8 +295,8 @@ def constructor_findings(
                 missing.append(key)
         if missing and not device:
             hints = [(key, parameters.fields[key][0]) for key in missing]
-            problems.append(
-                Problem(
+            refusals.append(
+                Refusal(
                     kind="session",
                     where=path,
                     message=unanswered_message(declaration.name, hints),
@@ -320,7 +307,7 @@ def constructor_findings(
             decided[declaration.name] = ("failed", reason)
         elif undecided:
             decided[declaration.name] = ("undecided", "; ".join(undecided))
-    return problems, decided
+    return refusals, decided
 
 
 def shared_types(providers: Iterable[type]) -> set[object]:
@@ -334,29 +321,6 @@ def shared_types(providers: Iterable[type]) -> set[object]:
         with suppress(NameError, TypeError):
             found.update(shared_keys(cls).values())
     return found
-
-
-def unfollowed_suggestions(declaration: Declaration, entry: object) -> dict[str, str]:
-    """Return the services a device's manifest suggests for keywords it leaves open.
-
-    A keyword is open when the device links no service for it and its entry
-    gives no value for it. Anything but a device from a plugin has none.
-    """
-    plugin_name = getattr(entry, "plugin_name", None)
-    plugin_id = getattr(entry, "plugin_id", None)
-    if declaration.kind is not Layer.DEVICE or plugin_name is None or plugin_id is None:
-        return {}
-    try:
-        listed = manifest(plugin_name).devices.get(plugin_id)
-    except PluginError:
-        return {}
-    if listed is None:
-        return {}
-    return {
-        keyword: service_id
-        for keyword, service_id in listed.suggestions().items()
-        if keyword not in declaration.services and keyword not in declaration.cfg_kwargs
-    }
 
 
 def entry_path(declaration: Declaration, halves: Mapping[str, tuple[str, str]]) -> str:

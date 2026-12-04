@@ -20,7 +20,7 @@ from qtpy.QtWidgets import QTabWidget
 
 from redsun import __version__
 from redsun._cli import main, styles
-from redsun._reports import CheckReport
+from redsun._reports import CheckReport, Described, DescribeReport
 from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
@@ -218,8 +218,9 @@ def test_plugins_reports_what_each_installed_plugin_offers(
     assert main(["plugins"]) == 0
 
     report = json.loads(capsys.readouterr().out)
-    assert report["redsun"] == __version__
-    assert report["problems"] == []
+    assert report["redsun_version"] == __version__
+    assert "format" not in report and "redsun" not in report
+    assert report["refusals"] == []
     [plugin] = report["plugins"]
     assert plugin["plugin_name"] == "mock-bundle"
     assert plugin["distribution"] == "mock-bundle-dist"
@@ -239,15 +240,15 @@ def test_plugins_reports_what_each_installed_plugin_offers(
 def test_plugins_reports_a_skipped_manifest_beside_the_ones_that_loaded(
     a_bad_plugin_beside_a_good_one: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Report a plugin whose manifest is invalid as a problem, and still list the others."""
+    """Report a plugin whose manifest is invalid as a refusal, and still list the others."""
     assert main(["plugins"]) == 0
 
     report = json.loads(capsys.readouterr().out)
     assert [plugin["plugin_name"] for plugin in report["plugins"]] == ["mock-bundle"]
-    [problem] = report["problems"]
-    assert problem["kind"] == "manifest"
-    assert problem["where"] == "bad-bundle"
-    assert "widgets: Extra inputs are not permitted" in problem["message"]
+    [refusal] = report["refusals"]
+    assert refusal["kind"] == "manifest"
+    assert refusal["where"] == "bad-bundle"
+    assert "widgets: Extra inputs are not permitted" in refusal["message"]
 
 
 def test_plugins_lists_a_plugin_whose_distribution_cannot_be_read(
@@ -503,15 +504,33 @@ def test_run_reports_a_type_error_from_the_file_without_a_traceback(
     assert "already" in capsys.readouterr().err
 
 
-def test_describe_prints_the_report_as_json_and_exits_1_on_a_problem(
+def test_describe_prints_the_report_as_json_and_exits_1_on_a_failure(
     mock_plugin: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Print every component of the plugin as JSON, and exit with 1 when one has a problem."""
+    """Print every component of the plugin as JSON, and exit with 1 when one failed."""
     assert main(["describe", "mock-bundle"]) == 1
 
     report = json.loads(capsys.readouterr().out)
     assert "mock-motor" in [c["plugin_id"] for c in report["components"]]
-    assert "described.scale" in [p["where"] for p in report["problems"]]
+    [described] = [c for c in report["components"] if c["plugin_id"] == "described"]
+    assert "scale" in described["notes"]
+
+
+def test_describe_exits_0_when_its_components_pass_with_notes() -> None:
+    """Exit with 0 for a plugin whose components all pass, notes or not."""
+    noted = Described.model_validate(
+        {
+            "group": "presenters",
+            "plugin_id": "p",
+            "class": "m:P",
+            "status": "passed",
+            "notes": {"gain": "it has no annotation"},
+        }
+    )
+    report = DescribeReport(plugin_name="m", components=[noted])
+
+    with mock.patch("redsun._cli.describe_report", return_value=report):
+        assert main(["describe", "m"]) == 0
 
 
 def test_describe_of_a_plugin_without_components_exits_0(

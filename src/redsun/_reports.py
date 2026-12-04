@@ -4,14 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Final, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from redsun import __version__
 
 from ._manifest import survey
-
-FORMAT: Final = 1
-"""The format of the reports, raised when a key is removed or changes meaning."""
 
 DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 """The JSON Schema dialect the schemas of the reports are written in."""
@@ -30,32 +27,22 @@ Status = Literal["passed", "failed", "undecided"]
 DescribedGroup = Literal["devices", "presenters", "views"]
 """The groups of a manifest whose components `redsun describe` describes."""
 
-SKIPPED: Final = (
-    "what a constructor checks itself",
-    "what setup does",
-    "members of a SignalGroup",
-    "placements a view gives through a property",
-    "services and device connections, which never start",
-)
-"""What a check without a build cannot see, as `CheckReport.skipped` lists it."""
 
+class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
+    """Something a command refused: a manifest, a value or a session."""
 
-class Problem(BaseModel, frozen=True, use_attribute_docstrings=True):
-    """Something a command found wrong."""
-
-    kind: Literal["manifest", "value", "session", "parameter"]
-    """What the problem is about.
+    kind: str = Field(examples=["manifest", "value", "session"])
+    """What was refused; a reader treats a kind it does not know as any other refusal.
 
     `manifest` is a plugin manifest that was skipped, or a plugin or entry
     that was not found; `value` a value of a session file that is refused,
-    or that breaks the type or the limits its class declares;
-    `session` a session that cannot be made or read at all, or an entry
-    missing a key without which the build stops; and `parameter` a
-    constructor parameter that cannot be described.
+    or that breaks the type or the limits its class declares; and `session`
+    a session that cannot be made or read at all, or an entry missing a key
+    without which the build stops.
     """
 
     where: str
-    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`."""
+    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build."""
 
     message: str
     """What is wrong, as `redsun` logs it."""
@@ -96,14 +83,13 @@ class Plugin(BaseModel, frozen=True, use_attribute_docstrings=True):
 class Report(BaseModel, frozen=True, use_attribute_docstrings=True):
     """What every report of the `redsun` command starts with."""
 
-    redsun: str
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    redsun_version: str = Field(default_factory=lambda: __version__)
     """The version of `redsun` that wrote the report."""
 
-    format: int
-    """The value of `FORMAT` when the report was written."""
-
-    problems: list[Problem]
-    """What the command found wrong, empty when nothing is."""
+    refusals: list[Refusal] = Field(default_factory=list)
+    """What the command refused, empty when nothing is."""
 
     def to_json(self) -> str:
         """Return the report as the JSON the command prints."""
@@ -154,37 +140,18 @@ class Lookup(BaseModel, frozen=True, use_attribute_docstrings=True):
 class CheckReport(Report, frozen=True):
     """Whether a session file would build, found without building it."""
 
-    components: list[Component]
+    components: list[Component] = Field(default_factory=list)
     """Each declared component, service and hook provider."""
 
-    lookups: list[Lookup]
+    lookups: list[Lookup] = Field(default_factory=list)
     """Each name in `layout`, `wiring`, `pairs` and the stacks."""
-
-    skipped: list[str]
-    """What the check could not look at."""
 
 
 class PluginsReport(Report, frozen=True):
     """The installed plugins and what each one offers."""
 
-    plugins: list[Plugin]
+    plugins: list[Plugin] = Field(default_factory=list)
     """The plugins whose manifest loaded, in the order they were found."""
-
-
-class SessionParameter(BaseModel, frozen=True, use_attribute_docstrings=True):
-    """A constructor parameter the session fills itself."""
-
-    name: str
-    """The parameter's name."""
-
-    type: str
-    """Its type as a Python expression, each name under the public package that exports it."""
-
-    required: bool
-    """Whether it has no default, so the build fails when nothing fills it."""
-
-    file: bool
-    """Whether a session file may give it instead."""
 
 
 class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
@@ -208,18 +175,16 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     Absent when its class cannot be imported or its signature read.
     """
 
-    session: list[SessionParameter] = []
-    """The constructor parameters the session fills by their type."""
-
     suggested_services: dict[str, str] | None = None
     """For a device, the services its plugin ships for it, empty when it suggests none.
 
     Each is given by the constructor keyword whose value its prefix fills, and
     is the id of a service under the same plugin's `services`, not a session
-    key. A manifest's `suggested_service` is given under `prefix`, which a
-    session file links as `service` or as `services: {prefix: ...}`. Absent
-    on a presenter and a view.
+    key. Absent on a presenter and a view.
     """
+
+    notes: dict[str, str] | None = None
+    """What could not be described of each parameter, by its name; absent when every parameter is."""
 
     reason: str | None = None
     """Why it failed."""
@@ -231,18 +196,18 @@ class DescribeReport(Report, frozen=True):
     plugin_name: str
     """The plugin described."""
 
-    components: list[Described]
+    components: list[Described] = Field(default_factory=list)
     """Its devices, presenters and views, in the order of the manifest's groups."""
 
 
 def plugins_report() -> PluginsReport:
-    """Return the installed plugins, with a problem for each manifest that was skipped."""
+    """Return the installed plugins, with a refusal for each manifest that was skipped."""
     plugins = []
-    problems = []
+    refusals = []
     for found in survey():
         if found.manifest is None:
-            problems.append(
-                Problem(kind="manifest", where=found.name, message=found.problem)
+            refusals.append(
+                Refusal(kind="manifest", where=found.name, message=found.problem)
             )
             continue
         entries = []
@@ -269,9 +234,7 @@ def plugins_report() -> PluginsReport:
                 entries=entries,
             )
         )
-    return PluginsReport(
-        redsun=__version__, format=FORMAT, problems=problems, plugins=plugins
-    )
+    return PluginsReport(refusals=refusals, plugins=plugins)
 
 
 def report_schemas() -> dict[str, dict[str, Any]]:

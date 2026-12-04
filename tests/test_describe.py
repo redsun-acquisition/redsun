@@ -10,6 +10,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from redsun import Session
+from redsun._check import check_report
 from redsun._describe import describe_report
 from redsun.catalog import CatalogAddress
 from redsun.compute._pool import PoolExecutor
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from pathlib import Path
 
-    from redsun._reports import DescribeReport
+    from redsun._reports import CheckReport, DescribeReport
 
 
 @pytest.fixture
@@ -48,7 +49,22 @@ def schema_of(report: DescribeReport, plugin_id: str) -> dict[str, Any]:
     return component.json_schema
 
 
-def test_held_names_every_type_the_session_holds_itself() -> None:
+def check_of(device: dict[str, object]) -> CheckReport:
+    """Return the check of a session declaring *device* as `d`, beside a service `ioc`."""
+    return check_report(
+        [
+            {
+                "session": "s",
+                "services": {
+                    "ioc": {"plugin_name": "mock-bundle", "plugin_id": "stand-in"}
+                },
+                "devices": {"d": device},
+            }
+        ]
+    )
+
+
+def test_held_lists_every_type_the_session_holds_itself() -> None:
     """Fail when the session registers a type under its own name that `HELD` misses."""
     seen: set[object] = set()
 
@@ -71,12 +87,12 @@ def test_held_names_every_type_the_session_holds_itself() -> None:
     executors = {
         key for key in seen if isinstance(key, type) and issubclass(key, PoolExecutor)
     }
-    assert seen - executors <= set(HELD)
-    assert set(HELD) - seen <= {CatalogAddress}
+    assert seen - executors <= HELD
+    assert HELD - seen <= {CatalogAddress}
 
 
 def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
-    """Describe each component of the mock bundle, with schema, session list and problems."""
+    """Describe each component of the mock bundle, with its schema and notes."""
     report = describe_report("mock-bundle")
 
     by_id = {c.plugin_id: c for c in report.components}
@@ -92,15 +108,20 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
     assert "default" not in schema["properties"]["marker"]
     assert schema["properties"]["plugin_id"] == {"const": "described"}
     assert sorted(schema["required"]) == ["plugin_id", "plugin_name"]
-    assert {(p.name, p.file) for p in described.session} == {
-        ("calibration", True),
-        ("devices", False),
-    }
-    assert {
-        (p.kind, p.where) for p in report.problems if p.where.startswith("described.")
-    } == {("parameter", "described.scale"), ("parameter", "described.missing")}
+    assert set(described.notes or {}) == {"scale", "missing"}
+    assert report.refusals == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
     assert failed == {"described", "mapped", "unreadable"}
+
+
+def test_a_component_that_builds_keeps_its_notes(mock_plugin: None) -> None:
+    """Keep the notes of a component that builds on it, and refuse nothing."""
+    report = describe_report("mock-bundle")
+
+    [noted] = [c for c in report.components if c.plugin_id == "noted"]
+    assert noted.status == "passed"
+    assert set(noted.notes or {}) == {"gain", "later"}
+    assert report.refusals == []
 
 
 @pytest.mark.parametrize(
@@ -124,16 +145,91 @@ def test_a_device_keyword_may_come_from_a_service(
 
 
 @pytest.mark.parametrize(
+    ("plugin_id", "entry"),
+    [
+        ("prefixed", {"services": None}),
+        ("prefixed", {"service": None}),
+        ("prefixed", {"service": "ioc", "prefix": "X:"}),
+        ("prefixed", {"service": "ioc", "services": {"prefix": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"prefix": "ioc"}}),
+        ("mock-stage", {"axis": "Y", "services": {"axis": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"gain": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"name": "ioc"}}),
+        ("open", {"prefix": "X:", "services": {"path_provider": "ioc"}}),
+        ("mock-stage", {"service": "ioc"}),
+    ],
+    ids=[
+        "services-null",
+        "service-null",
+        "service-and-prefix",
+        "service-and-services",
+        "prefix-both-ways",
+        "optional-both-ways",
+        "keyword-not-taken",
+        "session-keyword",
+        "session-keyword-of-open-class",
+        "service-without-prefix",
+    ],
+)
+def test_a_device_schema_refuses_what_the_build_refuses(
+    mock_plugin: None, plugin_id: str, entry: dict[str, object]
+) -> None:
+    """Refuse in the described schema each device entry the build refuses."""
+    device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
+    schema = schema_of(describe_report("mock-bundle"), plugin_id)
+    report = check_of(device)
+
+    assert not Draft202012Validator(schema).is_valid(device)
+    failed = [c.name for c in report.components if c.status == "failed"]
+    refused = [(r.kind, "device 'd'" in r.message) for r in report.refusals]
+    assert failed == ["d"] or refused == [("session", True)]
+
+
+@pytest.mark.parametrize(
+    ("plugin_id", "entry"),
+    [
+        ("prefixed", {"prefix": "X:", "service": None}),
+        ("prefixed", {"service": "ioc", "services": None}),
+        ("prefixed", {"service": None, "services": {"prefix": "ioc"}}),
+        ("mock-stage", {"services": {"axis": "ioc"}}),
+        ("open", {"prefix": "X:", "services": {"gain": "ioc"}}),
+        ("open", {"service": "ioc"}),
+    ],
+    ids=[
+        "prefix-and-null-service",
+        "service-and-null-services",
+        "null-service-and-services",
+        "keyword-from-service",
+        "any-keyword-of-open-class",
+        "prefix-of-open-class",
+    ],
+)
+def test_a_device_schema_accepts_what_the_build_accepts(
+    mock_plugin: None, plugin_id: str, entry: dict[str, object]
+) -> None:
+    """Accept in the described schema a device entry the build accepts, with `service` or `services` null."""
+    device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
+    schema = schema_of(describe_report("mock-bundle"), plugin_id)
+    report = check_of(device)
+
+    assert Draft202012Validator(schema).is_valid(device)
+    assert [c.status for c in report.components if c.name == "d"] == ["passed"]
+
+
+@pytest.mark.parametrize(
     ("entry", "valid"),
-    [({}, False), ({"calibration": {"offset": 1.0}}, True)],
-    ids=["missing", "given"],
+    [
+        ({}, False),
+        ({"calibration": {"offset": 1.0}}, True),
+        ({"services": {"calibration": "ioc"}}, False),
+    ],
+    ids=["missing", "given", "service"],
 )
 def test_a_device_takes_a_model_type_key_from_the_file(
     mock_plugin: None, entry: dict[str, object], valid: bool
 ) -> None:
-    """Require a device's model-type key in the file, since the session fills nothing of a device."""
+    """Require a device's model-type key in the file, since neither the session nor a service fills it."""
     report = describe_report("mock-bundle")
-    [component] = [c for c in report.components if c.plugin_id == "calibrated"]
 
     full = {
         "plugin_name": "mock-bundle",
@@ -141,8 +237,30 @@ def test_a_device_takes_a_model_type_key_from_the_file(
         "prefix": "X:",
         **entry,
     }
-    assert Draft202012Validator(schema_of(report, "calibrated")).is_valid(full) is valid
-    assert component.session == []
+    schema = schema_of(report, "calibrated")
+    assert Draft202012Validator(schema).is_valid(full) is valid
+    assert "calibration" in schema["required"]
+
+
+@pytest.mark.parametrize("key", ["maybe", "later"])
+def test_a_service_gives_no_device_key_whose_type_is_a_model(
+    mock_plugin: None, key: str
+) -> None:
+    """Refuse a service for a device key typed as an optional model, or as a model whose schema `pydantic` cannot write."""
+    schema = schema_of(describe_report("mock-bundle"), "modelled")
+    entry = {
+        "plugin_name": "mock-bundle",
+        "plugin_id": "modelled",
+        "prefix": "X:",
+        "maybe": None,
+        "later": 1.0,
+    }
+    del entry[key]
+
+    assert key in schema["required"]
+    assert not Draft202012Validator(schema).is_valid(
+        {**entry, "services": {key: "ioc"}}
+    )
 
 
 @pytest.mark.parametrize(("step", "valid"), [(0, False), (2, True)])
@@ -156,11 +274,11 @@ def test_a_limit_is_enforced_by_the_schema(
     assert Draft202012Validator(schema).is_valid(full) is valid
 
 
-def test_an_unknown_plugin_is_a_manifest_problem(mock_plugin: None) -> None:
+def test_an_unknown_plugin_is_a_manifest_refusal(mock_plugin: None) -> None:
     """Report a plugin that is not installed, with no components."""
     report = describe_report("nope")
 
-    assert [(p.kind, p.where) for p in report.problems] == [("manifest", "nope")]
+    assert [(p.kind, p.where) for p in report.refusals] == [("manifest", "nope")]
     assert report.components == []
 
 

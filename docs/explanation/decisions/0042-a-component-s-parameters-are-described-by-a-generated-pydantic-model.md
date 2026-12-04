@@ -41,8 +41,8 @@ A presenter's or view's parameter is sorted by its type:
   protocol or another component's class;
 - every other parameter is a key of the file. It is required when it has no
   default, unless its type is one of its own that a provider can share: a
-  `pydantic` model, a dataclass, a `TypedDict` or a `NewType`. Such a key is
-  listed among what the session fills as well, and the file may give it. A
+  `pydantic` model, a dataclass, a `TypedDict` or a `NewType`. A provider
+  may fill such a key, and the file may give it. A
   key written `X | None` without a default is given `None`, as the build
   gives it when nothing provides `X`.
 
@@ -69,27 +69,35 @@ class MyMotor(Device):
       "prefix": {"type": "string", "title": "Prefix"},
       "calibration": {"$ref": "#/$defs/Calibration"}
     },
+    "required": ["plugin_name", "plugin_id", "calibration"],
     "allOf": [
       {"anyOf": [{"required": ["prefix"]},
-                 {"required": ["services"], "properties": {"services": {"required": ["prefix"]}}},
-                 {"required": ["service"]}]},
-      {"anyOf": [{"required": ["calibration"]},
-                 {"required": ["services"], "properties": {"services": {"required": ["calibration"]}}}]}
+                 {"required": ["services"],
+                  "properties": {"services": {"type": "object", "required": ["prefix"]}}},
+                 {"required": ["service"], "properties": {"service": {"type": "string"}}}]},
+      {"not": {"required": ["service", "services"],
+               "properties": {"service": {"type": "string"}, "services": {"type": "object"}}}},
+      {"not": {"required": ["prefix", "service"], "properties": {"service": {"type": "string"}}}},
+      {"not": {"required": ["prefix", "services"],
+               "properties": {"services": {"type": "object", "required": ["prefix"]}}}},
+      {"not": {"required": ["calibration", "services"],
+               "properties": {"services": {"type": "object", "required": ["calibration"]}}}},
+      {"properties": {"services": {"propertyNames": {"enum": ["prefix", "calibration"]}}}}
     ]
-  },
-  "session": [
-    {"name": "path_provider", "type": "ophyd_async.core.PathProvider", "required": true, "file": false}
-  ]
+  }
 }
 ```
 
-The record leaves out the keys every device entry takes, such as `service`
-and `autoconnect`. Each `anyOf` says that the key is required unless a
-service gives it.
+The record leaves out the properties every device entry takes, such as
+`service` and `autoconnect`. The `anyOf` makes `prefix` required unless a
+service gives it, each `not` refuses two keys the build refuses together,
+and `propertyNames` lets `services` map only the keywords the class takes.
+`calibration` is required like any key, because a service gives only a
+prefix string, which a model type refuses.
 
 A key whose schema `pydantic` fails to write, such as one whose type names
-a forward reference it can't resolve, is reported as a `parameter` problem
-and takes any value, so the rest of the class is still described.
+a forward reference it can't resolve, is reported in the component's
+`notes` and takes any value, so the rest of the class is still described.
 
 A parameter's text and unit are written with `pydantic`'s `Field` inside
 `Annotated`, beside the `annotated-types` limits:
@@ -161,13 +169,13 @@ key named. The second mistake can be seen, so it is the one kept. A plain
 When a presenter or view leaves out such a plain key, the whole session
 stops. The build fills these components by type, and when nothing provides
 a `str` it stops instead of skipping the component. So `redsun check`
-reports the stop as a `session` problem at the entry's path, besides
+reports the stop as a `session` refusal at the entry's path, besides
 marking the component `failed`, and lists every entry that would stop the
 build, where the build stops at the first:
 
 ```json
 {
-  "problems": [
+  "refusals": [
     {"kind": "session", "where": "presenters.ctrl",
      "message": "'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them."}
   ],
@@ -180,15 +188,15 @@ build, where the build stops at the first:
 
 Saying so only in the component's `reason` was weighed too. A tool reading
 the report would then have to parse that text to learn that the session
-never starts, while a `session` problem already means that for a file that
+never starts, while a `session` refusal already means that for a file that
 can't be read.
 
 ## Consequences
 
 - `redsun describe` prints the schema, and `redsun check` reports a value
-  that breaks a constructor's type or limits as a `value` problem.
+  that breaks a constructor's type or limits as a `value` refusal.
 - `redsun check` tells a session that stops at build from one that runs
-  without a component: only the first has a `session` problem.
+  without a component: only the first has a `session` refusal.
 - The build itself still passes the file's values on unchecked, so a file
   that builds today still builds.
 - The same model is ready for later work: the build checking values, a

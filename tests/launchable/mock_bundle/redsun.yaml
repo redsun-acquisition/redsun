@@ -5,12 +5,15 @@ devices:
   prefixed: mock_bundle.described:PrefixedDevice
   served:
     class: mock_bundle.described:PrefixedDevice
-    suggested_service: stand-in
+    suggested_services:
+      prefix: stand-in
   served-stage:
     class: mock_bundle.devices:MockStage
     suggested_services:
       axis: stand-in
   calibrated: mock_bundle.described:CalibratedDevice
+  modelled: mock_bundle.described:ModelledDevice
+  open: mock_bundle.described:OpenDevice
   mapped: mock_bundle.described:MappedDevice
 
 presenters:
@@ -21,6 +24,7 @@ presenters:
   labelled: mock_bundle.described:LabelledPresenter
   rooted: mock_bundle.described:RootedPresenter
   unreadable: mock_bundle.described:UnreadablePresenter
+  noted: mock_bundle.described:NotedPresenter
 
 views:
   mock-motor-view: mock_bundle.views:MockMotorView

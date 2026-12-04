@@ -47,15 +47,6 @@
           "description": "The JSON Schema of the keys its session-file entry takes.\n\nAbsent when its class cannot be imported or its signature read.",
           "title": "Schema"
         },
-        "session": {
-          "default": [],
-          "description": "The constructor parameters the session fills by their type.",
-          "items": {
-            "$ref": "#/$defs/SessionParameter"
-          },
-          "title": "Session",
-          "type": "array"
-        },
         "suggested_services": {
           "anyOf": [
             {
@@ -69,8 +60,24 @@
             }
           ],
           "default": null,
-          "description": "For a device, the services its plugin ships for it, empty when it suggests none.\n\nEach is given by the constructor keyword whose value its prefix fills, and\nis the id of a service under the same plugin's `services`, not a session\nkey. A manifest's `suggested_service` is given under `prefix`, which a\nsession file links as `service` or as `services: {prefix: ...}`. Absent\non a presenter and a view.",
+          "description": "For a device, the services its plugin ships for it, empty when it suggests none.\n\nEach is given by the constructor keyword whose value its prefix fills, and\nis the id of a service under the same plugin's `services`, not a session\nkey. Absent on a presenter and a view.",
           "title": "Suggested Services"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What could not be described of each parameter, by its name; absent when every parameter is.",
+          "title": "Notes"
         },
         "reason": {
           "anyOf": [
@@ -95,22 +102,21 @@
       "title": "Described",
       "type": "object"
     },
-    "Problem": {
-      "description": "Something a command found wrong.",
+    "Refusal": {
+      "description": "Something a command refused: a manifest, a value or a session.",
       "properties": {
         "kind": {
-          "description": "What the problem is about.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares;\n`session` a session that cannot be made or read at all, or an entry\nmissing a key without which the build stops; and `parameter` a\nconstructor parameter that cannot be described.",
-          "enum": [
+          "description": "What was refused; a reader treats a kind it does not know as any other refusal.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares; and `session`\na session that cannot be made or read at all, or an entry missing a key\nwithout which the build stops.",
+          "examples": [
             "manifest",
             "value",
-            "session",
-            "parameter"
+            "session"
           ],
           "title": "Kind",
           "type": "string"
         },
         "where": {
-          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`.",
+          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build.",
           "title": "Where",
           "type": "string"
         },
@@ -125,61 +131,23 @@
         "where",
         "message"
       ],
-      "title": "Problem",
-      "type": "object"
-    },
-    "SessionParameter": {
-      "description": "A constructor parameter the session fills itself.",
-      "properties": {
-        "name": {
-          "description": "The parameter's name.",
-          "title": "Name",
-          "type": "string"
-        },
-        "type": {
-          "description": "Its type as a Python expression, each name under the public package that exports it.",
-          "title": "Type",
-          "type": "string"
-        },
-        "required": {
-          "description": "Whether it has no default, so the build fails when nothing fills it.",
-          "title": "Required",
-          "type": "boolean"
-        },
-        "file": {
-          "description": "Whether a session file may give it instead.",
-          "title": "File",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "name",
-        "type",
-        "required",
-        "file"
-      ],
-      "title": "SessionParameter",
+      "title": "Refusal",
       "type": "object"
     }
   },
   "description": "The keys each device, presenter and view of a plugin takes.",
   "properties": {
-    "redsun": {
+    "redsun_version": {
       "description": "The version of `redsun` that wrote the report.",
-      "title": "Redsun",
+      "title": "Redsun Version",
       "type": "string"
     },
-    "format": {
-      "description": "The value of `FORMAT` when the report was written.",
-      "title": "Format",
-      "type": "integer"
-    },
-    "problems": {
-      "description": "What the command found wrong, empty when nothing is.",
+    "refusals": {
+      "description": "What the command refused, empty when nothing is.",
       "items": {
-        "$ref": "#/$defs/Problem"
+        "$ref": "#/$defs/Refusal"
       },
-      "title": "Problems",
+      "title": "Refusals",
       "type": "array"
     },
     "plugin_name": {
@@ -197,9 +165,8 @@
     }
   },
   "required": [
-    "redsun",
-    "format",
-    "problems",
+    "redsun_version",
+    "refusals",
     "plugin_name",
     "components"
   ],

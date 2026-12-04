@@ -8,6 +8,7 @@ from itertools import product
 from types import UnionType
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Final,
     TypeVar,
@@ -36,6 +37,7 @@ __all__ = [
     "problems",
     "protocol_of",
     "satisfies",
+    "unwrap",
     "without_none",
 ]
 
@@ -82,6 +84,13 @@ def is_optional(hint: object) -> bool:
 def without_none(hint: TypeForm[Any]) -> TypeForm[Any]:
     """Return `X` for `X | None`, and *hint* itself for anything else."""
     return optional_arg(hint) or hint
+
+
+def unwrap(ann: Any) -> Any:
+    """Return *ann* without the metadata of `Annotated`, at its outer level."""
+    while get_origin(ann) is Annotated:
+        ann = get_args(ann)[0]
+    return ann
 
 
 @cache

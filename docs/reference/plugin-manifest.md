@@ -58,11 +58,9 @@ An entry written as a mapping:
 | `class` | text | required | the class, as `module:ClassName` |
 | `description` | text | none | one line about the component, for a tool that lists what a plugin offers; `redsun` does not read it |
 | `title` | text | none | views only: the text the window shows for the view |
-| `suggested_service` | text | none | devices only: the id under `services` of the service the plugin ships for the device |
 | `suggested_services` | mapping | none | devices only: the ids under `services` of the services the plugin ships for the device, by the constructor keyword each one's prefix fills |
 
-A device gives `suggested_service` or `suggested_services`, not both, and a
-manifest whose device names a service it does not list is left out. The
+A manifest whose device names a service it does not list is left out. The
 suggestion tells a tool which service to add with the device; the session
 does not act on it, so a session file still declares each service it runs and
 may link the device to any service.
@@ -71,7 +69,8 @@ may link the device to any service.
 devices:
   board:
     class: "my_plugin.devices:MyBoard"
-    suggested_service: board-ioc
+    suggested_services:
+      prefix: board-ioc
 
 services:
   board-ioc:

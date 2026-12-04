@@ -19,9 +19,6 @@ from redsun.session._factories import parameters_of
 if TYPE_CHECKING:
     from decimal import Decimal as Unavailable
 
-Gain = NewType("Gain", float)
-"""A value a provider could share, named by its own type."""
-
 Later = NewType("Later", "Offset")
 """A `NewType` whose supertype is a name `pydantic` cannot resolve."""
 
@@ -148,23 +145,6 @@ class Suffixed:
         self.name = name
 
 
-class Typed:
-    """A presenter whose session-filled parameters print as types."""
-
-    def __init__(
-        self,
-        name: str,
-        *,
-        motors: DevicesOf[Movable],
-        pool: ThreadExecutor,
-        gain: Gain,
-        other: Other | None,
-        others: Sequence[Other],
-        devices: DeviceMapping,
-    ) -> None:
-        self.name = name
-
-
 def test_each_parameter_is_sorted() -> None:
     """Sort file keys, session-filled parameters and model types as the spec says."""
     found = parameters_of(Sorted, HELD)
@@ -172,34 +152,23 @@ def test_each_parameter_is_sorted() -> None:
     assert set(found.fields) == {"step", "mode", "calibration"}
     assert found.fields["mode"][1] == "fine"
     assert found.fields["calibration"][1] is ...
-    filled = {f.name: f for f in found.filled}
-    assert set(filled) == {
-        "calibration",
-        "devices",
-        "config",
-        "motors",
-        "pool",
-        "other",
-    }
-    assert filled["calibration"].file and filled["calibration"].required
-    assert filled["devices"].type == "redsun.DeviceMapping"
-    assert not filled["devices"].file
-    assert found.problems == {}
+    assert found.shareable == {"calibration": Calibration}
+    assert found.notes == {}
     assert found.refusal is None
     assert not found.open
 
 
-def test_a_name_missing_at_runtime_is_a_problem_of_its_key() -> None:
+def test_a_name_missing_at_runtime_is_noted_on_its_key() -> None:
     """Report the key naming a missing type, refuse the class, and sort the rest."""
     found = parameters_of(Gappy, HELD)
 
-    assert "Unavailable" in found.problems["gone"]
+    assert "Unavailable" in found.notes["gone"]
     assert "step" in found.fields
     assert found.refusal is not None and "Unavailable" in found.refusal
 
 
 @pytest.mark.parametrize("default", [True, False], ids=["default", "no-default"])
-def test_a_positional_only_parameter_is_a_problem(default: bool) -> None:
+def test_a_positional_only_parameter_is_noted(default: bool) -> None:
     """Report a positional-only parameter, and refuse the class when it has no default."""
     if default:
 
@@ -215,7 +184,7 @@ def test_a_positional_only_parameter_is_a_problem(default: bool) -> None:
 
     found = parameters_of(Positional, HELD)
 
-    assert "scale" in found.problems
+    assert "scale" in found.notes
     assert (found.refusal is None) is default
 
 
@@ -224,7 +193,7 @@ def test_a_parameter_without_annotation_is_a_free_field() -> None:
     found = parameters_of(Free, HELD)
 
     assert found.fields["x"] == (Any, ...)
-    assert "x" in found.problems
+    assert "x" in found.notes
 
 
 def test_kwargs_opens_the_entry() -> None:
@@ -237,17 +206,17 @@ def test_a_dataclass_component_is_sorted_by_its_fields() -> None:
     assert parameters_of(Fields, HELD).fields == {"step": (float, 1.0)}
 
 
-def test_a_schema_pydantic_cannot_write_is_a_problem_of_its_key() -> None:
+def test_a_schema_pydantic_cannot_write_is_noted_on_its_key() -> None:
     """Report a key whose schema `pydantic` fails to write, take any value for it, and sort the rest."""
     found = parameters_of(Unwritable, HELD)
 
-    assert set(found.problems) == {"later", "kind"}
-    assert "ForwardRef" in found.problems["kind"]
-    assert "errors.pydantic.dev" not in found.problems["later"]
+    assert set(found.notes) == {"later", "kind"}
+    assert "ForwardRef" in found.notes["kind"]
+    assert "errors.pydantic.dev" not in found.notes["later"]
     assert found.fields["later"] == (Any, ...)
     assert found.fields["kind"] == (Any, Other)
     assert found.fields["step"] == (float, 1.0)
-    assert [(f.name, f.file) for f in found.filled] == [("later", True)]
+    assert set(found.shareable) == {"later"}
     assert found.refusal is None
 
 
@@ -260,10 +229,8 @@ def test_a_device_is_given_nothing_by_type() -> None:
         "calibration": (Calibration, ...),
         "generator": (None, ...),
     }
-    assert [(f.name, f.type, f.file) for f in found.filled] == [
-        ("path_provider", "ophyd_async.core.PathProvider", False)
-    ]
-    assert found.problems == {}
+    assert found.shareable == {}
+    assert found.notes == {}
     assert found.refusal is None
 
 
@@ -285,28 +252,24 @@ def test_an_optional_value_without_a_default_defaults_to_none(
 
 
 @pytest.mark.parametrize(
-    ("device", "field", "problem"),
+    ("device", "field", "noted"),
     [(False, (Any, ...), True), (True, (Any, "cam1:"), False)],
 )
 def test_an_unannotated_parameter_with_a_default(
-    device: bool, field: tuple[object, object], problem: bool
+    device: bool, field: tuple[object, object], noted: bool
 ) -> None:
     """Require an unannotated key of a presenter or view and report it; keep a device's default."""
     found = parameters_of(Suffixed, HELD, device=device)
 
     assert found.fields["suffix"] == field
-    assert ("suffix" in found.problems) is problem
+    assert ("suffix" in found.notes) is noted
 
 
-def test_a_type_prints_as_a_python_expression() -> None:
-    """Print each session-filled type with its names under their public packages."""
-    found = parameters_of(Typed, HELD)
+def test_a_parameter_with_unhashable_metadata_is_sorted() -> None:
+    """Sort a key whose `Annotated` metadata cannot be hashed, as any other file key."""
 
-    assert {f.name: f.type for f in found.filled} == {
-        "motors": f"redsun.DevicesOf[{__name__}.Movable]",
-        "pool": "redsun.compute.ThreadExecutor",
-        "gain": f"{__name__}.Gain",
-        "other": f"{__name__}.Other | None",
-        "others": f"Sequence[{__name__}.Other]",
-        "devices": "redsun.DeviceMapping",
-    }
+    class Tagged:
+        def __init__(self, name: str, *, step: Annotated[float, ["um"]] = 1.0) -> None:
+            self.name = name
+
+    assert "step" in parameters_of(Tagged, HELD).fields

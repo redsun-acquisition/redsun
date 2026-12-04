@@ -58,9 +58,8 @@ print. Three of them print a [report](#reports), and `run` starts a session.
 !!! warning "Not meant for public use"
 
     These commands serve a program that manages sessions. Their options and
-    their output may change between releases, and a report's `format` says
-    when its output changed. Use them from your own scripts only if you are
-    ready to follow those changes.
+    their output may change between releases. Use them from your own scripts
+    only if you are ready to follow those changes.
 
 | Command | What it does |
 | --- | --- |
@@ -75,14 +74,13 @@ Each command has a help of its own, such as `redsun check --help`.
 
 `redsun plugins` reports which plugins this environment has. Its report adds
 `plugins`, one object for each plugin whose
-[manifest](../explanation/glossary.md#manifest) was read without a problem,
-holding what the manifest lists:
+[manifest](../explanation/glossary.md#manifest) loaded, holding what the
+manifest lists:
 
 ```json
 {
-  "redsun": "0.19.0",
-  "format": 1,
-  "problems": [],
+  "redsun_version": "0.19.0",
+  "refusals": [],
   "plugins": [
     {
       "plugin_name": "mylab",
@@ -102,7 +100,7 @@ holding what the manifest lists:
 entry. The distribution is named because its name can differ from the
 plugin's: `mylab-devices` is what you install, and `mylab` is what a session
 file names. A plugin whose manifest can't be read or is invalid is left out
-of `plugins` and listed among the `problems`, with `manifest` as its `kind`,
+of `plugins` and listed among the `refusals`, with `manifest` as its `kind`,
 and the command still exits with 0.
 
 ### `describe`
@@ -116,9 +114,8 @@ form from it and check an entry against it:
 
 ```json
 {
-  "redsun": "0.19.0",
-  "format": 1,
-  "problems": [],
+  "redsun_version": "0.19.0",
+  "refusals": [],
   "plugin_name": "mylab",
   "components": [
     {
@@ -132,18 +129,18 @@ form from it and check an entry against it:
                    "title": "Step", "unit": "um"}
         },
         "required": ["plugin_name", "plugin_id"]
-      },
-      "session": [{"name": "devices", "type": "redsun.DeviceMapping", "required": true, "file": false}]
+      }
     }
   ]
 }
 ```
 
-Which constructor parameters become keys and which the session fills by
-itself follows the rules of
+Which constructor parameters become keys follows the rules of
 [ADR 42](../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md).
 A component the session couldn't build is `failed`, with a `reason`, and has
-no `schema` when its class couldn't be imported.
+no `schema` when its class couldn't be imported. A component's `notes` name
+each parameter its schema can't fully describe, with the reason: a parameter
+without an annotation, for example, becomes a key that takes any value.
 
 ### `check`
 
@@ -154,21 +151,19 @@ opens no window and writes no log file. It resolves each plugin and imports
 each class, so it needs the same packages installed as the session would.
 
 Its report adds `components`, one record for each component, service and
-hook provider, `lookups`, one for each name the files look up in `layout`,
-`wiring`, `pairs` or a stack, and `skipped`, what the check can't look at.
-Each record has a status:
+hook provider, and `lookups`, one for each name the files look up in
+`layout`, `wiring`, `pairs` or a stack. Each record has a status:
 
 | Status | Means |
 | --- | --- |
 | `passed` | it would be built, or found |
 | `failed` | it would not, for one of these reasons: its plugin or class can't be found, its declaration is refused, its entry gives a key its class doesn't take or leaves out one the session can't fill, it names a service the session doesn't declare, a service or provider entry's plugin can't be found, a hook provider can't be built, a wiring path is malformed or names a component the session doesn't declare or won't build, a pair names such a component, or a `layout` name has no view to answer to |
-| `undecided` | reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a [`SignalGroup`][psygnal.SignalGroup] made when the component is built, a key the entry leaves out whose type a provider of the session may share, where the build stops if none does, or a device that links no service for a keyword its plugin suggests a service for and gives no value for it |
+| `undecided` | reading the classes can't settle it, such as a port a class doesn't declare, which may still be a member of a [`SignalGroup`][psygnal.SignalGroup] made when the component is built, or a key the entry leaves out whose type a provider of the session may share, where the build stops if none does |
 
 ```json
 {
-  "redsun": "0.19.0",
-  "format": 1,
-  "problems": [
+  "redsun_version": "0.19.0",
+  "refusals": [
     {"kind": "value", "where": "presenters.p.workers", "message": "Input should be greater than or equal to 1"}
   ],
   "components": [
@@ -178,17 +173,23 @@ Each record has a status:
   "lookups": [
     {"section": "wiring", "name": "camera.sig_frame -> viewer.show", "status": "undecided",
      "reason": "'camera' declares no signal 'sig_frame'; its signals: sig_done"}
-  ],
-  "skipped": ["what a constructor checks itself", "what setup does"]
+  ]
 }
 ```
 
 A value that breaks the type or the limits its constructor declares is a
-`value` problem at its key path, and the component stays `passed`, because
-the build hands the value on unchecked. A session that can't be read, or a
+`value` refusal at its key path, and the component stays `passed`, because
+the build hands the value on unchecked. A service gives its prefix as a
+string, so a `services` entry that maps a service to a device key whose type
+is a model is a `value` refusal too, at `services.<key>`. A session that can't be read, or a
 presenter or view missing a key that stops the whole build, is a `session`
-problem: at the files in the first case, with `components` and `lookups`
+refusal: at the files in the first case, with `components` and `lookups`
 empty, and at the entry's path in the second.
+
+Because a check builds nothing, it can't see what a constructor checks
+itself, what `setup` does, the members of a `SignalGroup`, the placements a
+view gives through a property, or the services and device connections, which
+never start.
 
 ### `run`
 
@@ -233,22 +234,19 @@ A launcher that kills the process sooner skips what is left of the shutdown.
 ## Reports
 
 A [report](../explanation/glossary.md#report) is the JSON object `plugins`,
-`describe` and `check` print. Every report starts with the same three keys:
+`describe` and `check` print. Every report starts with the same two keys:
 
 | Key | Holds |
 | --- | --- |
-| `redsun` | the version of `redsun` that wrote the report |
-| `format` | the format of the report |
-| `problems` | what the command found wrong, each with a `kind`, `where` it was found and a `message`; empty when nothing is |
+| `redsun_version` | the version of `redsun` that wrote the report |
+| `refusals` | what the command refused, each with a `kind`, `where` it was found and a `message`; empty when nothing is |
 
-`format` tells your program whether it can still read the report. It goes
-up when a key is removed or changes meaning, or when a status changes
-meaning for the same input. Adding a key leaves it as it is, so write your
-program to skip the keys it doesn't know.
+A refusal's `kind` is `manifest`, `value` or `session`. A later release may
+add kinds this page doesn't list, so have your program treat a kind it
+doesn't know like any other refusal.
 
-| `format` | First release | What changed |
-| --- | --- | --- |
-| 1 | 0.19.0 | the first format |
+`redsun_version` names the release that wrote a report. A report's shape is
+fixed once a release ships it; on `main` it may still change.
 
 Each report has a JSON Schema, a file that says exactly which keys the report
 can hold and what each one means. They are published as
@@ -270,7 +268,7 @@ start. Don't parse it; read the exit code instead.
 | Code | When |
 | --- | --- |
 | 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of `run` was closed, or `run` stopped because its standard input closed |
-| 1 | a description or a check found a problem or something that failed, the example or `run` could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
+| 1 | a description or a check reported a refusal or something that failed, the example or `run` could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
 | 2 | an option, a style or a command `redsun` doesn't know, or a missing argument |
 
 A Ctrl+C that nobody requested through standard input ends the process as
