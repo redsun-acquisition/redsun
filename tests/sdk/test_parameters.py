@@ -158,7 +158,7 @@ def test_each_parameter_is_sorted() -> None:
     assert not found.open
 
 
-def test_a_name_missing_at_runtime_is_a_problem_of_its_key() -> None:
+def test_a_name_missing_at_runtime_is_noted_on_its_key() -> None:
     """Report the key naming a missing type, refuse the class, and sort the rest."""
     found = parameters_of(Gappy, HELD)
 
@@ -168,7 +168,7 @@ def test_a_name_missing_at_runtime_is_a_problem_of_its_key() -> None:
 
 
 @pytest.mark.parametrize("default", [True, False], ids=["default", "no-default"])
-def test_a_positional_only_parameter_is_a_problem(default: bool) -> None:
+def test_a_positional_only_parameter_is_noted(default: bool) -> None:
     """Report a positional-only parameter, and refuse the class when it has no default."""
     if default:
 
@@ -206,7 +206,7 @@ def test_a_dataclass_component_is_sorted_by_its_fields() -> None:
     assert parameters_of(Fields, HELD).fields == {"step": (float, 1.0)}
 
 
-def test_a_schema_pydantic_cannot_write_is_a_problem_of_its_key() -> None:
+def test_a_schema_pydantic_cannot_write_is_noted_on_its_key() -> None:
     """Report a key whose schema `pydantic` fails to write, take any value for it, and sort the rest."""
     found = parameters_of(Unwritable, HELD)
 
@@ -252,17 +252,17 @@ def test_an_optional_value_without_a_default_defaults_to_none(
 
 
 @pytest.mark.parametrize(
-    ("device", "field", "problem"),
+    ("device", "field", "noted"),
     [(False, (Any, ...), True), (True, (Any, "cam1:"), False)],
 )
 def test_an_unannotated_parameter_with_a_default(
-    device: bool, field: tuple[object, object], problem: bool
+    device: bool, field: tuple[object, object], noted: bool
 ) -> None:
     """Require an unannotated key of a presenter or view and report it; keep a device's default."""
     found = parameters_of(Suffixed, HELD, device=device)
 
     assert found.fields["suffix"] == field
-    assert ("suffix" in found.notes) is problem
+    assert ("suffix" in found.notes) is noted
 
 
 def test_a_parameter_with_unhashable_metadata_is_sorted() -> None:

@@ -64,7 +64,7 @@ def check_of(device: dict[str, object]) -> CheckReport:
     )
 
 
-def test_held_names_every_type_the_session_holds_itself() -> None:
+def test_held_lists_every_type_the_session_holds_itself() -> None:
     """Fail when the session registers a type under its own name that `HELD` misses."""
     seen: set[object] = set()
 
@@ -181,7 +181,8 @@ def test_a_device_schema_refuses_what_the_build_refuses(
 
     assert not Draft202012Validator(schema).is_valid(device)
     failed = [c.name for c in report.components if c.status == "failed"]
-    assert failed == ["d"] or [r.kind for r in report.refusals] == ["session"]
+    refused = [(r.kind, "device 'd'" in r.message) for r in report.refusals]
+    assert failed == ["d"] or refused == [("session", True)]
 
 
 @pytest.mark.parametrize(
