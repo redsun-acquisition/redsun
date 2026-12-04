@@ -179,7 +179,9 @@ hook provider, and `lookups`, one for each name the files look up in
 
 A value that breaks the type or the limits its constructor declares is a
 `value` refusal at its key path, and the component stays `passed`, because
-the build hands the value on unchecked. A session that can't be read, or a
+the build hands the value on unchecked. A service gives its prefix as a
+string, so a `services` entry that maps a service to a device key whose type
+is a model is a `value` refusal too, at `services.<key>`. A session that can't be read, or a
 presenter or view missing a key that stops the whole build, is a `session`
 refusal: at the files in the first case, with `components` and `lookups`
 empty, and at the entry's path in the second.

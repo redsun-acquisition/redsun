@@ -209,7 +209,8 @@ def constructor_findings(
     """Check the constructor keys of each device, presenter and view against its class.
 
     Returns a `value` refusal for each value of the wrong type or outside its
-    limits, and the status of each component its keys decide. A device
+    limits, a service's prefix mapped to a device key whose type is a model
+    among them, and the status of each component its keys decide. A device
     missing a key, or asking for one no file can give, is `failed`. A
     presenter or view missing a key the session cannot fill stops the build,
     so it is `failed` with a `session` refusal; one missing a key the session
@@ -247,6 +248,17 @@ def constructor_findings(
         if parameters.refusal is not None:
             decided[declaration.name] = ("failed", parameters.refusal)
             continue
+        path = entry_path(declaration, halves)
+        refusals.extend(
+            Refusal(
+                kind="value",
+                where=f"{path}.services.{key}",
+                message=f"service {service!r} gives a prefix string, which the "
+                f"model type of {key!r} refuses",
+            )
+            for key, service in declaration.services.items()
+            if key in parameters.models
+        )
         try:
             # the build hands the file's values over unconverted
             model.model_validate_json(
@@ -255,7 +267,6 @@ def constructor_findings(
             continue
         except ValidationError as error:
             errors = error.errors()
-        path = entry_path(declaration, halves)
         missing: list[str] = []
         undecided: list[str] = []
         for found in errors:

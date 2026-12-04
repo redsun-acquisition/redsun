@@ -396,6 +396,35 @@ def test_a_device_is_checked_as_given_nothing_by_type(mock_plugin: None) -> None
     assert report.refusals == []
 
 
+@pytest.mark.parametrize("key", ["maybe", "later"])
+def test_a_service_prefix_for_a_model_key_is_a_value_refusal(
+    mock_plugin: None, key: str
+) -> None:
+    """Refuse a service's prefix mapped to a device key whose type is a model, and keep the device passed."""
+    device = {
+        **BUNDLE,
+        "plugin_id": "modelled",
+        "prefix": "X:",
+        "maybe": None,
+        "later": 1.0,
+    }
+    del device[key]
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**device, "services": {key: "ioc"}}},
+            }
+        ]
+    )
+
+    assert [(r.kind, r.where) for r in report.refusals] == [
+        ("value", f"devices.d.services.{key}")
+    ]
+    assert records(report)["d"] == "passed"
+
+
 def test_a_value_refusal_points_at_the_key_written(mock_plugin: None) -> None:
     """Point a stack half's value refusal at its stack and role, and report a model value missing a field."""
     report = check_report(
