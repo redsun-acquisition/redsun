@@ -153,6 +153,10 @@ def test_a_device_keyword_may_come_from_a_service(
         ("prefixed", {"service": "ioc", "services": {"prefix": "ioc"}}),
         ("prefixed", {"prefix": "X:", "services": {"prefix": "ioc"}}),
         ("mock-stage", {"axis": "Y", "services": {"axis": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"gain": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"name": "ioc"}}),
+        ("open", {"prefix": "X:", "services": {"path_provider": "ioc"}}),
+        ("mock-stage", {"service": "ioc"}),
     ],
     ids=[
         "services-null",
@@ -161,6 +165,10 @@ def test_a_device_keyword_may_come_from_a_service(
         "service-and-services",
         "prefix-both-ways",
         "optional-both-ways",
+        "keyword-not-taken",
+        "session-keyword",
+        "session-keyword-of-open-class",
+        "service-without-prefix",
     ],
 )
 def test_a_device_schema_refuses_what_the_build_refuses(
@@ -182,11 +190,17 @@ def test_a_device_schema_refuses_what_the_build_refuses(
         ("prefixed", {"prefix": "X:", "service": None}),
         ("prefixed", {"service": "ioc", "services": None}),
         ("prefixed", {"service": None, "services": {"prefix": "ioc"}}),
+        ("mock-stage", {"services": {"axis": "ioc"}}),
+        ("open", {"prefix": "X:", "services": {"gain": "ioc"}}),
+        ("open", {"service": "ioc"}),
     ],
     ids=[
         "prefix-and-null-service",
         "service-and-null-services",
         "null-service-and-services",
+        "keyword-from-service",
+        "any-keyword-of-open-class",
+        "prefix-of-open-class",
     ],
 )
 def test_a_device_schema_accepts_what_the_build_accepts(

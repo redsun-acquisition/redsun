@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, NewType
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NewType
 
 from annotated_types import Gt
 from ophyd_async.core import Device
@@ -81,6 +81,14 @@ class LabelledPresenter:
 
     def __init__(self, name: str, *, label: str, note: str | None) -> None:
         self.name = name
+
+
+class OpenDevice(Device):
+    """A device taking any keyword besides its prefix."""
+
+    def __init__(self, prefix: str, name: str = "", **kwargs: Any) -> None:
+        self.prefix = prefix
+        super().__init__(name=name)
 
 
 class CalibratedDevice(Device):

@@ -19,6 +19,7 @@ from ._reports import (
     Refusal,
 )
 from .session._base import HELD
+from .session._declarations import SESSION_KEYWORDS
 from .session._factories import is_model, parameters_of
 from .session._plugins import installed, resolve
 
@@ -136,7 +137,9 @@ def entry_schema(
     a service, through `services` or, for `prefix`, through `service`, unless
     its type is a model, which a service's prefix cannot give. A device entry
     giving a keyword both ways, or `service` together with `services` or
-    `prefix`, is refused.
+    `prefix`, is refused, and so is a `services` key the class does not take
+    or the session fills itself, and a `service` for a class that takes no
+    `prefix`.
     """
     # a default pydantic cannot write as JSON is left out of the schema
     with warnings.catch_warnings():
@@ -157,7 +160,12 @@ def entry_schema(
             if key in parameters.fields and not is_model(parameters.fields[key][0])
         ]
         required = [key for key in required if key not in keywords]
-        schema["allOf"] = [
+        mapped = (
+            {"not": {"enum": list(SESSION_KEYWORDS)}}
+            if parameters.open
+            else {"enum": list(parameters.fields)}
+        )
+        rules: list[dict[str, Any]] = [
             *({"anyOf": alternatives(key)} for key in keywords),
             # the build lets a null `service` or `services` stand for none
             {
@@ -176,7 +184,18 @@ def entry_schema(
                 }
             },
             *({"not": given_both_ways(key)} for key in parameters.fields),
+            {"properties": {"services": {"propertyNames": mapped}}},
         ]
+        if not parameters.open and "prefix" not in parameters.fields:
+            rules.append(
+                {
+                    "not": {
+                        "required": ["service"],
+                        "properties": {"service": {"type": "string"}},
+                    }
+                }
+            )
+        schema["allOf"] = rules
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
     return schema

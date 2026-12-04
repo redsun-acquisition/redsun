@@ -12,6 +12,7 @@ devices:
     suggested_services:
       axis: stand-in
   calibrated: mock_bundle.described:CalibratedDevice
+  open: mock_bundle.described:OpenDevice
   mapped: mock_bundle.described:MappedDevice
 
 presenters:

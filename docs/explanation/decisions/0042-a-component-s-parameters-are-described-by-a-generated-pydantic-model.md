@@ -81,7 +81,8 @@ class MyMotor(Device):
       {"not": {"required": ["prefix", "services"],
                "properties": {"services": {"type": "object", "required": ["prefix"]}}}},
       {"not": {"required": ["calibration", "services"],
-               "properties": {"services": {"type": "object", "required": ["calibration"]}}}}
+               "properties": {"services": {"type": "object", "required": ["calibration"]}}}},
+      {"properties": {"services": {"propertyNames": {"enum": ["prefix", "calibration"]}}}}
     ]
   }
 }
@@ -89,9 +90,10 @@ class MyMotor(Device):
 
 The record leaves out the properties every device entry takes, such as
 `service` and `autoconnect`. The `anyOf` makes `prefix` required unless a
-service gives it, and each `not` refuses two keys the build refuses
-together. `calibration` is required like any key, because a service gives
-only a prefix string, which a model type refuses.
+service gives it, each `not` refuses two keys the build refuses together,
+and `propertyNames` lets `services` map only the keywords the class takes.
+`calibration` is required like any key, because a service gives only a
+prefix string, which a model type refuses.
 
 A key whose schema `pydantic` fails to write, such as one whose type names
 a forward reference it can't resolve, is reported in the component's
