@@ -3598,6 +3598,8 @@
       
         
       
+        
+      
     
     
     
@@ -4767,14 +4769,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -5087,6 +5116,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Keys
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Entries
       </span>
     </span>
   </a>
@@ -6213,6 +6253,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#entries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Entries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#services" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -6384,8 +6435,8 @@ as <a href="../schemas/plugin-manifest.schema.json"><code>plugin-manifest.schema
 <tr>
 <td><code>schema_version</code></td>
 <td>number</td>
-<td>none</td>
-<td>the version of the format of the manifest</td>
+<td><code>1.0</code></td>
+<td>the format the manifest is written for; this release reads <code>1.0</code>, and a manifest written for another format is left out</td>
 </tr>
 <tr>
 <td><code>devices</code></td>
@@ -6431,19 +6482,82 @@ as <a href="../schemas/plugin-manifest.schema.json"><code>plugin-manifest.schema
 </tr>
 </tbody>
 </table>
-<p>A class is written <code>module:ClassName</code>.</p>
+<p>An entry of every group but <code>services</code> names a class, written
+<code>module:ClassName</code>. You can write the class alone, or a mapping that holds it
+with the <a href="#entries">keys of an entry</a>.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">devices</span><span class="p">:</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">stage</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.devices:MyStage"</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nt">presenters</span><span class="p">:</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span><span class="nt">motor</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.presenters:MotorPresenter"</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nt">views</span><span class="p">:</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">motor-view</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.views:MotorView"</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nt">stacks</span><span class="p">:</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">  </span><span class="nt">motor-stack</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.stacks:MotorStack"</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">stage</span><span class="p">:</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.devices:MyStage"</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="s">"Three-axis</span><span class="nv"> </span><span class="s">stage</span><span class="nv"> </span><span class="s">on</span><span class="nv"> </span><span class="s">a</span><span class="nv"> </span><span class="s">serial</span><span class="nv"> </span><span class="s">port."</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nt">presenters</span><span class="p">:</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">motor</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.presenters:MotorPresenter"</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nt">views</span><span class="p">:</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="nt">motor-view</span><span class="p">:</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.views:MotorView"</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Stage</span><span class="nv"> </span><span class="s">panel"</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="nt">stacks</span><span class="p">:</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nt">motor-stack</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.stacks:MotorStack"</span>
 </span></code></pre></div>
+<h2 id="entries">Entries<a class="headerlink" href="#entries" title="Permanent link">&para;</a></h2>
+<p>An entry written as a mapping:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>class</code></td>
+<td>text</td>
+<td>required</td>
+<td>the class, as <code>module:ClassName</code></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>none</td>
+<td>one line about the component, for a tool that lists what a plugin offers; <code>redsun</code> does not read it</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>text</td>
+<td>none</td>
+<td>views only: the text the window shows for the view</td>
+</tr>
+<tr>
+<td><code>suggested_services</code></td>
+<td>mapping</td>
+<td>none</td>
+<td>devices only: the ids under <code>services</code> of the services the plugin ships for the device, by the constructor keyword each one's prefix fills</td>
+</tr>
+</tbody>
+</table>
+<p>A manifest whose device names a service it does not list is left out. The
+suggestion tells a tool which service to add with the device; the session
+does not act on it, so a session file still declares each service it runs and
+may link the device to any service.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">devices</span><span class="p">:</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">board</span><span class="p">:</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="s">"my_plugin.devices:MyBoard"</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">suggested_services</span><span class="p">:</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">prefix</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">board-ioc</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="nt">services</span><span class="p">:</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">  </span><span class="nt">board-ioc</span><span class="p">:</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="nt">module</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_plugin.iocs.board</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="nt">ready</span><span class="p">:</span><span class="w"> </span><span class="s">"Server</span><span class="nv"> </span><span class="s">startup</span><span class="nv"> </span><span class="s">complete."</span>
+</span></code></pre></div>
+<p>A view's title comes from the first of these that gives one: the session file
+or the view's declaration, the manifest, the class's <code>title</code> attribute. A view
+given none is titled by its name. A stack takes no <code>title</code>, since the window
+shows the title of the stack's view.</p>
 <h2 id="services">Services<a class="headerlink" href="#services" title="Permanent link">&para;</a></h2>
 <p>An entry of <code>services</code>:</p>
 <table>
@@ -6456,6 +6570,12 @@ as <a href="../schemas/plugin-manifest.schema.json"><code>plugin-manifest.schema
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>description</code></td>
+<td>text</td>
+<td>none</td>
+<td>one line about the service, as for an <a href="#entries">entry</a></td>
+</tr>
 <tr>
 <td><code>module</code></td>
 <td>text</td>
@@ -6488,19 +6608,19 @@ as <a href="../schemas/plugin-manifest.schema.json"><code>plugin-manifest.schema
 </tr>
 </tbody>
 </table>
-<p>A session file may give any of the five for the same service, and what it
+<p>A session file may give any of these keys but <code>description</code> for the same service, and what it
 gives replaces what the manifest says.</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">services</span><span class="p">:</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">stage-ioc</span><span class="p">:</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">module</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_plugin.iocs.stage</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">ready</span><span class="p">:</span><span class="w"> </span><span class="s">"Server</span><span class="nv"> </span><span class="s">startup</span><span class="nv"> </span><span class="s">complete."</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">services</span><span class="p">:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">stage-ioc</span><span class="p">:</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">module</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_plugin.iocs.stage</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">ready</span><span class="p">:</span><span class="w"> </span><span class="s">"Server</span><span class="nv"> </span><span class="s">startup</span><span class="nv"> </span><span class="s">complete."</span>
 </span></code></pre></div>
 <h2 id="entry-point">Entry point<a class="headerlink" href="#entry-point" title="Permanent link">&para;</a></h2>
 <p>A package registers its manifest in the group <code>redsun.plugins</code>. The name of
 the entry point is the <code>plugin_name</code> a session file uses, and its value is the
 path of the manifest within the package.</p>
-<div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">[project.entry-points.</span><span class="s2">"redsun.plugins"</span><span class="k">]</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">my-plugin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redsun.yaml"</span>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">[project.entry-points.</span><span class="s2">"redsun.plugins"</span><span class="k">]</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">my-plugin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"redsun.yaml"</span>
 </span></code></pre></div>
 
 

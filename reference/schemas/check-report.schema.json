@@ -145,22 +145,21 @@
       "title": "Lookup",
       "type": "object"
     },
-    "Problem": {
-      "description": "Something a command found wrong.",
+    "Refusal": {
+      "description": "Something a command refused: a manifest, a value or a session.",
       "properties": {
         "kind": {
-          "description": "What the problem is about.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares;\n`session` a session that cannot be made or read at all, or an entry\nmissing a key without which the build stops; and `parameter` a\nconstructor parameter that cannot be described.",
-          "enum": [
+          "description": "What was refused; a reader treats a kind it does not know as any other refusal.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares; and `session`\na session that cannot be made or read at all, or an entry missing a key\nwithout which the build stops.",
+          "examples": [
             "manifest",
             "value",
-            "session",
-            "parameter"
+            "session"
           ],
           "title": "Kind",
           "type": "string"
         },
         "where": {
-          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build; for a parameter, `plugin_id.parameter`.",
+          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build.",
           "title": "Where",
           "type": "string"
         },
@@ -175,28 +174,23 @@
         "where",
         "message"
       ],
-      "title": "Problem",
+      "title": "Refusal",
       "type": "object"
     }
   },
   "description": "Whether a session file would build, found without building it.",
   "properties": {
-    "redsun": {
+    "redsun_version": {
       "description": "The version of `redsun` that wrote the report.",
-      "title": "Redsun",
+      "title": "Redsun Version",
       "type": "string"
     },
-    "format": {
-      "description": "The value of `FORMAT` when the report was written.",
-      "title": "Format",
-      "type": "integer"
-    },
-    "problems": {
-      "description": "What the command found wrong, empty when nothing is.",
+    "refusals": {
+      "description": "What the command refused, empty when nothing is.",
       "items": {
-        "$ref": "#/$defs/Problem"
+        "$ref": "#/$defs/Refusal"
       },
-      "title": "Problems",
+      "title": "Refusals",
       "type": "array"
     },
     "components": {
@@ -214,23 +208,13 @@
       },
       "title": "Lookups",
       "type": "array"
-    },
-    "skipped": {
-      "description": "What the check could not look at.",
-      "items": {
-        "type": "string"
-      },
-      "title": "Skipped",
-      "type": "array"
     }
   },
   "required": [
-    "redsun",
-    "format",
-    "problems",
+    "redsun_version",
+    "refusals",
     "components",
-    "lookups",
-    "skipped"
+    "lookups"
   ],
   "title": "CheckReport",
   "type": "object"

@@ -14,7 +14,7 @@
         <meta name="author" content="Jacopo Abramo">
       
       
-        <link rel="canonical" href="https://redsun-acquisition.github.io/redsun/explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/">
+        <link rel="canonical" href="https://redsun-acquisition.github.io/redsun/explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/">
       
       
       
@@ -22,7 +22,7 @@
         <link rel="prev" href="../0041-a-view-can-sit-in-the-status-bar/">
       
       
-        <link rel="next" href="../../../reference/">
+        <link rel="next" href="../0043-the-redsun-command-prints-json-for-tools/">
       
       
         
@@ -33,7 +33,7 @@
     
     
       
-        <title>44. A component's parameters are described by a generated pydantic model - Redsun</title>
+        <title>42. Describe a component's parameters with a generated pydantic model - Redsun</title>
       
     
     
@@ -124,7 +124,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              44. A component's parameters are described by a generated pydantic model
+              42. Describe a component's parameters with a generated pydantic model
             
           </span>
         </div>
@@ -3620,6 +3620,8 @@
       
         
       
+        
+      
     
     
     
@@ -4808,7 +4810,7 @@
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
 
     
   </span>
@@ -4825,7 +4827,7 @@
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
 
     
   </span>
@@ -4898,6 +4900,33 @@
   
 </nav>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -6435,6 +6464,8 @@
       
         
       
+        
+      
     
     
     
@@ -6466,7 +6497,7 @@
   
 
 
-<h1 id="44-a-components-parameters-are-described-by-a-generated-pydantic-model">44. A component's parameters are described by a generated <code>pydantic</code> model<a class="headerlink" href="#44-a-components-parameters-are-described-by-a-generated-pydantic-model" title="Permanent link">&para;</a></h1>
+<h1 id="42-describe-a-components-parameters-with-a-generated-pydantic-model">42. Describe a component's parameters with a generated <code>pydantic</code> model<a class="headerlink" href="#42-describe-a-components-parameters-with-a-generated-pydantic-model" title="Permanent link">&para;</a></h1>
 <p>Date: 2026-11-27</p>
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <p>Accepted</p>
@@ -6500,8 +6531,8 @@ own model of that group's entries (<code>DeviceEntry</code>, <code>PresenterEntr
   protocol or another component's class;</li>
 <li>every other parameter is a key of the file. It is required when it has no
   default, unless its type is one of its own that a provider can share: a
-  <code>pydantic</code> model, a dataclass, a <code>TypedDict</code> or a <code>NewType</code>. Such a key is
-  listed among what the session fills as well, and the file may give it. A
+  <code>pydantic</code> model, a dataclass, a <code>TypedDict</code> or a <code>NewType</code>. A provider
+  may fill such a key, and the file may give it. A
   key written <code>X | None</code> without a default is given <code>None</code>, as the build
   gives it when nothing provides <code>X</code>.</li>
 </ul>
@@ -6516,14 +6547,41 @@ any other, and a required parameter whose type has no schema, such as
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>        <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span> <span class="o">...</span>
 </span></code></pre></div>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>devices/motor (mylab.devices:MyMotor)
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  prefix: string, required, or from a service
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>  calibration: Calibration, required, or from a service
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  the session fills: path_provider (ophyd_async.core.PathProvider)
+<div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"devices"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"motor"</span><span class="p">,</span><span class="w"> </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.devices:MyMotor"</span><span class="p">,</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"passed"</span><span class="p">,</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">      </span><span class="nt">"prefix"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Prefix"</span><span class="p">},</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">"calibration"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/Calibration"</span><span class="p">}</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="p">},</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">    </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"plugin_name"</span><span class="p">,</span><span class="w"> </span><span class="s2">"plugin_id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"calibration"</span><span class="p">],</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="nt">"allOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">      </span><span class="p">{</span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">]},</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">                 </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"services"</span><span class="p">],</span>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">                  </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"services"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">]}}},</span>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">                 </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"service"</span><span class="p">],</span><span class="w"> </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">}}}]},</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">      </span><span class="p">{</span><span class="nt">"not"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"service"</span><span class="p">,</span><span class="w"> </span><span class="s2">"services"</span><span class="p">],</span>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">               </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">},</span><span class="w"> </span><span class="nt">"services"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">}}}},</span>
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="w">      </span><span class="p">{</span><span class="nt">"not"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">,</span><span class="w"> </span><span class="s2">"service"</span><span class="p">],</span><span class="w"> </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"service"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="p">}}}},</span>
+</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="w">      </span><span class="p">{</span><span class="nt">"not"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">,</span><span class="w"> </span><span class="s2">"services"</span><span class="p">],</span>
+</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="w">               </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"services"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">]}}}},</span>
+</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="w">      </span><span class="p">{</span><span class="nt">"not"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"calibration"</span><span class="p">,</span><span class="w"> </span><span class="s2">"services"</span><span class="p">],</span>
+</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="w">               </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"services"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span><span class="w"> </span><span class="nt">"required"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"calibration"</span><span class="p">]}}}},</span>
+</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="w">      </span><span class="p">{</span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"services"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"prefix"</span><span class="p">,</span><span class="w"> </span><span class="s2">"calibration"</span><span class="p">]}}}}</span>
+</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">    </span><span class="p">]</span>
+</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>The record leaves out the properties every device entry takes, such as
+<code>service</code> and <code>autoconnect</code>. The <code>anyOf</code> makes <code>prefix</code> required unless a
+service gives it, each <code>not</code> refuses two keys the build refuses together,
+and <code>propertyNames</code> lets <code>services</code> map only the keywords the class takes.
+<code>calibration</code> is required like any key, because a service gives only a
+prefix string, which a model type refuses.</p>
 <p>A key whose schema <code>pydantic</code> fails to write, such as one whose type names
-a forward reference it can't resolve, is reported as a <code>parameter</code> problem
-and takes any value, so the rest of the class is still described.</p>
+a forward reference it can't resolve, is reported in the component's
+<code>notes</code> and takes any value, so the rest of the class is still described.</p>
 <p>A parameter's text and unit are written with <code>pydantic</code>'s <code>Field</code> inside
 <code>Annotated</code>, beside the <code>annotated-types</code> limits:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># before</span>
@@ -6576,24 +6634,30 @@ key named. The second mistake can be seen, so it is the one kept. A plain
 <p>When a presenter or view leaves out such a plain key, the whole session
 stops. The build fills these components by type, and when nothing provides
 a <code>str</code> it stops instead of skipping the component. So <code>redsun check</code>
-reports the stop as a <code>session</code> problem at the entry's path, besides
+reports the stop as a <code>session</code> refusal at the entry's path, besides
 marking the component <code>failed</code>, and lists every entry that would stop the
 build, where the build stops at the first:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>problems:
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>  presenters.ctrl: 'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them.
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>components:
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>  failed     presenters ctrl   (mylab:controller, mylab.controllers:MyController) - missing 'label'
+<div class="language-json highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"refusals"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="p">{</span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"session"</span><span class="p">,</span><span class="w"> </span><span class="nt">"where"</span><span class="p">:</span><span class="w"> </span><span class="s2">"presenters.ctrl"</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">     </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them."</span><span class="p">}</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="w">  </span><span class="nt">"components"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ctrl"</span><span class="p">,</span><span class="w"> </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"presenters"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"controller"</span><span class="p">,</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">     </span><span class="nt">"class"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.controllers:MyController"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"failed"</span><span class="p">,</span><span class="w"> </span><span class="nt">"reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"missing 'label'"</span><span class="p">}</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>Saying so only in the component's <code>reason</code> was weighed too. A tool reading
 the report would then have to parse that text to learn that the session
-never starts, while a <code>session</code> problem already means that for a file that
+never starts, while a <code>session</code> refusal already means that for a file that
 can't be read.</p>
 <h2 id="consequences">Consequences<a class="headerlink" href="#consequences" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>redsun describe</code> prints the schema, and <code>redsun check</code> reports a value
-  that breaks a constructor's type or limits as a <code>value</code> problem.</li>
+  that breaks a constructor's type or limits as a <code>value</code> refusal.</li>
 <li><code>redsun check</code> tells a session that stops at build from one that runs
-  without a component: only the first has a <code>session</code> problem.</li>
+  without a component: only the first has a <code>session</code> refusal.</li>
 <li>The build itself still passes the file's values on unchecked, so a file
   that builds today still builds.</li>
 <li>The same model is ready for later work: the build checking values, a
@@ -6656,13 +6720,13 @@ can't be read.</p>
         
         
           
-          <a href="../../../reference/" class="md-footer__link md-footer__link--next" aria-label="Next: Reference">
+          <a href="../0043-the-redsun-command-prints-json-for-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: 43. Make the redsun command print JSON for tools">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Reference
+                43. Make the redsun command print JSON for tools
               </div>
             </div>
             <div class="md-footer__button md-icon">

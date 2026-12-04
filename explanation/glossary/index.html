@@ -3598,6 +3598,8 @@
       
         
       
+        
+      
     
     
     
@@ -4767,14 +4769,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -8411,10 +8440,10 @@ together with the <a href="#setpoint">setpoint</a>, in the <code>movable_logic</
 <code>shutdown</code> can undo it later, such as stopping a service. Releases run in
 reverse order, so the last one registered runs first.</p>
 <h3 id="report">Report<a class="headerlink" href="#report" title="Permanent link">&para;</a></h3>
-<p>A report is what a subcommand of the <code>redsun</code> command prints when you give it
-<code>--json</code>: one <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> object written for a program to read, where the same
-subcommand without <code>--json</code> prints text for you. Every report starts with the same keys, which
-<a href="../../reference/command-line/#reports">The <code>redsun</code> command</a> lists.</p>
+<p>A report is what one of the <code>redsun</code> command's commands for tools prints:
+one <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> object written for a program to read. Every report starts with the
+same keys, which <a href="../../reference/command-line/#reports">The <code>redsun</code> command</a>
+lists.</p>
 <h3 id="run">Run<a class="headerlink" href="#run" title="Permanent link">&para;</a></h3>
 <p>A run is one recording made by a <a href="#plan">plan</a>: everything between a start
 <a href="#document">document</a> and a stop document, under an identifier of its own. A

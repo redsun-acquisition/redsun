@@ -3800,6 +3800,8 @@
       
         
       
+        
+      
     
     
     
@@ -4969,14 +4971,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -6775,10 +6804,9 @@ needs every stage, however many there are, asks the session by what they can
 do: see <a href="../../explanation/questions/">Questions</a>.</p>
 <h2 id="describe-a-parameter-for-a-form">Describe a parameter for a form<a class="headerlink" href="#describe-a-parameter-for-a-form" title="Permanent link">&para;</a></h2>
 <p>A tool that writes <a href="../../explanation/glossary/#session-file">session files</a>
-for people, drawing a form for each component, learns the keys a component
-takes from <code>redsun describe</code>, which reads them from its constructor. You can
-give each parameter a title, a description, a unit and limits there, and
-they reach the form as well:</p>
+for people, drawing a form for each component, reads the keys a component
+takes from its constructor. You can give each parameter a title, a
+description, a unit and limits there, and they reach the form as well:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
 </span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">annotated_types</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gt</span>
@@ -6804,12 +6832,9 @@ they reach the form as well:</p>
 </span></code></pre></div>
 <p>The limit comes from <code>annotated-types</code>, as a plan's limits do, and the text
 from <code>pydantic</code>'s <code>Field</code>. A unit has no key of its own in <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> Schema, so it
-goes in <code>json_schema_extra</code> under <code>unit</code>. <code>redsun describe</code> then prints <code>step</code>
-with all of them, and <code>redsun check</code> reports a session file giving a <code>step</code>
-of 0 or less. Neither changes how the session builds the presenter: it still
-passes the file's value on as it is. The
-<a href="../../reference/command-line/#describing-a-plugins-components">command reference</a>
-shows the whole report.</p>
+goes in <code>json_schema_extra</code> under <code>unit</code>. A form drawn from the constructor
+then shows <code>step</code> with all of them, and refuses a <code>step</code> of 0 or less. The
+session itself still passes the file's value on as it is.</p>
 <h2 id="use-another-component">Use another component<a class="headerlink" href="#use-another-component" title="Permanent link">&para;</a></h2>
 <p>A constructor runs before the other components exist, so you ask for another
 component, or a value it shares, in <code>setup</code>:</p>

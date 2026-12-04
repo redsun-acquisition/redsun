@@ -3598,6 +3598,8 @@
       
         
       
+        
+      
     
     
     
@@ -4767,14 +4769,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -5599,6 +5628,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#redsun.errors.ShutdownError" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;ShutdownError
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6412,6 +6452,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#redsun.errors.ShutdownError" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;ShutdownError
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6942,6 +6993,38 @@ cannot serve when it cannot be imported or built, does not implement its
 
 
         <p>Raised when a key is registered a second time.</p>
+
+
+
+
+
+
+
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="redsun.errors.ShutdownError" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">ShutdownError</span>
+
+
+<a href="#redsun.errors.ShutdownError" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError">RuntimeError</a></code></p>
+
+
+
+        <p>Raised when a release raised while a running session shut down.</p>
+<p>The error the release raised is its cause.</p>
 
 
 

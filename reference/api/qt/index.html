@@ -3598,6 +3598,8 @@
       
         
       
+        
+      
     
     
     
@@ -4767,14 +4769,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -5833,6 +5862,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;show
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redsun.qt.QtSession.request_stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;request_stop
       </span>
     </span>
   </a>
@@ -7169,6 +7209,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;show
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#redsun.qt.QtSession.request_stop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;request_stop
       </span>
     </span>
   </a>
@@ -8521,6 +8572,33 @@ calls it in place of showing <code>main_window</code>.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="redsun.qt.QtSession.request_stop" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">request_stop</span>
+
+
+<a href="#redsun.qt.QtSession.request_stop" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">request_stop</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Ask the session to stop, from any thread.</p>
+<p>While the session builds, this raises <code>SIGINT</code> in the main thread, as
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-method&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;request_stop&lt;/span&gt;" href="../session/#redsun.Session.request_stop"><code>Session.request_stop</code></a> does. From then
+on, the application quits from the GUI thread once the event loop
+runs, without the unsaved-changes prompt or a <code>QtHook.CONFIRM_CLOSE</code>
+hook. A dialog or a menu open in its own event loop, such as that
+prompt, is closed first, and its answer ignored. Only the first call
+of a build has an effect.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="redsun.qt.QtSession.run" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">run</span>
 
@@ -8534,6 +8612,41 @@ calls it in place of showing <code>main_window</code>.</p>
         <p>Build, show the window, and hand over to the event loop.</p>
 <p>An exception no slot caught is logged with its traceback, and the
 window carries on.</p>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#KeyboardInterrupt">KeyboardInterrupt</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If an interrupt, such as a stop requested while the session
+builds, arrives before the event loop runs, once <code>shutdown</code> ran.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ShutdownError&lt;/span&gt; (&lt;code&gt;redsun.errors.ShutdownError&lt;/code&gt;)" href="../errors/#redsun.errors.ShutdownError">ShutdownError</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>If a release raised while the session shut down, once the event
+loop has returned.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>

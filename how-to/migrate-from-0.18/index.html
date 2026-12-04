@@ -2649,17 +2649,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-example-is-a-subcommand" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        The example is a subcommand
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#deprecated" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3614,6 +3603,8 @@
       
         
           
+        
+      
         
       
         
@@ -4869,14 +4860,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -6206,17 +6224,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#the-example-is-a-subcommand" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        The example is a subcommand
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#deprecated" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -6359,41 +6366,24 @@
 
 
 <h1 id="how-to-migrate-from-018">How to migrate from 0.18<a class="headerlink" href="#how-to-migrate-from-018" title="Permanent link">&para;</a></h1>
-<p>Release 0.19 changes how you open the example session from a terminal, and
-removes a device class that 0.18.5 deprecated. This page gives the changes
-your code, scripts or notes may need. The
+<p>Release 0.19 removes a device class that 0.18.5 deprecated. This page gives
+the change your code may need. The
 <a href="../../reference/changelog/">changelog</a> lists everything else the release
 changed.</p>
-<h2 id="the-example-is-a-subcommand">The example is a subcommand<a class="headerlink" href="#the-example-is-a-subcommand" title="Permanent link">&para;</a></h2>
-<p>The <a href="../../reference/command-line/"><code>redsun</code> command</a> now takes a subcommand
-that says what it should do, and opening the example session is the first of
-them. The option <code>--example</code> is gone, so write
-<code>example</code> in its place, with the <a href="../choose-a-style/">style</a> after it as
-before:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># 0.18</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>redsun<span class="w"> </span>--example
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>redsun<span class="w"> </span>--example<span class="w"> </span>napari
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># now</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>redsun<span class="w"> </span>example
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>redsun<span class="w"> </span>example<span class="w"> </span>napari
-</span></code></pre></div>
-<p><code>redsun --version</code> is unchanged, and <code>redsun</code> with nothing after it still
-prints the help, which now lists the subcommands.</p>
 <h2 id="deprecated">Deprecated<a class="headerlink" href="#deprecated" title="Permanent link">&para;</a></h2>
 <p><code>redsun</code> 0.18.5 deprecates <code>AllServed</code> from <code>redsun.device.sharedbox</code>, and
 0.19.0 removes it. Declare a <code>BoxDeviceMap[Device]</code> in its place and
 <a href="../serve-over-sharedbox/#read-a-part-by-key">read each part by key</a>. To the
 type checker each entry is a <code>Device</code>, so narrow it before you write to it:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># 0.18</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">detector</span><span class="p">:</span> <span class="n">AllServed</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">await</span> <span class="n">stage</span><span class="o">.</span><span class="n">detector</span><span class="o">.</span><span class="n">gain</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># now</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">detector</span><span class="p">:</span> <span class="n">BoxDeviceMap</span><span class="p">[</span><span class="n">Device</span><span class="p">]</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">gain</span> <span class="o">=</span> <span class="n">stage</span><span class="o">.</span><span class="n">detector</span><span class="p">[</span><span class="s2">"gain"</span><span class="p">]</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">gain</span><span class="p">,</span> <span class="n">SignalRW</span><span class="p">):</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="k">await</span> <span class="n">gain</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># 0.18</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">detector</span><span class="p">:</span> <span class="n">AllServed</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">await</span> <span class="n">stage</span><span class="o">.</span><span class="n">detector</span><span class="o">.</span><span class="n">gain</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># now</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">detector</span><span class="p">:</span> <span class="n">BoxDeviceMap</span><span class="p">[</span><span class="n">Device</span><span class="p">]</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">gain</span> <span class="o">=</span> <span class="n">stage</span><span class="o">.</span><span class="n">detector</span><span class="p">[</span><span class="s2">"gain"</span><span class="p">]</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">gain</span><span class="p">,</span> <span class="n">SignalRW</span><span class="p">):</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="k">await</span> <span class="n">gain</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
 </span></code></pre></div>
 
 

@@ -139,7 +139,10 @@
         <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0041-a-view-can-sit-in-the-status-bar/</loc>
       </url>
       <url>
-        <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/</loc>
+        <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/</loc>
+      </url>
+      <url>
+        <loc>https://redsun-acquisition.github.io/redsun/explanation/decisions/0043-the-redsun-command-prints-json-for-tools/</loc>
       </url>
       <url>
         <loc>https://redsun-acquisition.github.io/redsun/explanation/derived-products/</loc>

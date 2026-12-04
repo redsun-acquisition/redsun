@@ -3810,6 +3810,8 @@
       
         
       
+        
+      
     
     
     
@@ -4979,14 +4981,41 @@
   
   
     <li class="md-nav__item">
-      <a href="../../explanation/decisions/0044-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
+      <a href="../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  44. A component's parameters are described by a generated pydantic model
+  42. Describe a component's parameters with a generated pydantic model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/decisions/0043-the-redsun-command-prints-json-for-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  43. Make the redsun command print JSON for tools
 
     
   </span>
@@ -6586,7 +6615,7 @@ the style your platform gives every window. You can give it another look:
 <code>qlementine</code> style needs an extra, and has a section of its own below.</p>
 <p><img alt="The positioner view in napari's dark theme" src="../images/napari-style.png" /></p>
 <p>To see the style before you write a session, run the example with it:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>redsun<span class="w"> </span>example<span class="w"> </span>napari
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>redsun<span class="w"> </span>--example<span class="w"> </span>napari
 </span></code></pre></div>
 <h2 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h2>
 <p>You need a <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;QtSession&lt;/span&gt;" href="../../reference/api/qt/#redsun.qt.QtSession"><code>QtSession</code></a>. The style is a
@@ -6696,7 +6725,7 @@ style is a stylesheet over your platform's:</p>
 </div>
 </div>
 </div>
-<p>To see it first, run <code>redsun example qlementine</code>.</p>
+<p>To see it first, run <code>redsun --example qlementine</code>.</p>
 <p>The style follows the colour scheme as the <code>napari</code> style does. It changes
 the application's font as well as its colours. When the session shuts down
 it puts back the style, the font and the palette the application had.</p>
