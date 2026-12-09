@@ -174,13 +174,14 @@ def entry_schema(
 def unwritable_defaults(
     parameters: Parameters, schema: dict[str, Any]
 ) -> dict[str, str]:
-    """Return the note for each key whose default *schema* leaves out, since JSON cannot hold it."""
+    """Return the note for each key whose default *schema* leaves out, since JSON cannot hold it.
+
+    A key with a note already keeps it, followed by this one.
+    """
     properties = schema.get("properties", {})
+    note = "its default cannot be written as JSON"
     return {
-        key: "its default cannot be written as JSON"
+        key: f"{parameters.notes[key]}; {note}" if key in parameters.notes else note
         for key, (_, default) in parameters.fields.items()
-        if default is not ...
-        and key in properties
-        and "default" not in properties[key]
-        and key not in parameters.notes
+        if default is not ... and key in properties and "default" not in properties[key]
     }

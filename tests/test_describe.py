@@ -133,6 +133,18 @@ def test_a_default_json_cannot_hold_is_noted(mock_plugin: None) -> None:
     assert "marker" not in schema_of(report, "described")["required"]
 
 
+def test_a_noted_key_whose_default_json_cannot_hold_keeps_both_notes(
+    mock_plugin: None,
+) -> None:
+    """Follow the note of a key whose schema is incomplete with the note that its default cannot be written as JSON."""
+    report = describe_report("mock-bundle")
+    [modelled] = [c for c in report.components if c.plugin_id == "modelled"]
+
+    assert (modelled.notes or {})["unset"].endswith(
+        "; its default cannot be written as JSON"
+    )
+
+
 def test_a_device_keyword_a_service_may_fill_is_not_required(mock_plugin: None) -> None:
     """Leave a device keyword a service may fill out of `required`, with no default, no note and no rule between keys."""
     report = describe_report("mock-bundle")
