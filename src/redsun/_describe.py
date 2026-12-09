@@ -133,13 +133,10 @@ def entry_schema(
     """Return the JSON Schema of an entry *model* describes, as `redsun describe` prints it.
 
     The plugin keys are fixed to this entry. A model-type key the session may
-    fill is not required. A required keyword of a device may also come from
-    a service, through `services` or, for `prefix`, through `service`, unless
-    its type is a model, which a service's prefix cannot give. A device entry
-    giving a keyword both ways, or `service` together with `services` or
-    `prefix`, is refused, and so is a `services` key the class does not take
-    or the session fills itself, and a `service` for a class that takes no
-    `prefix`.
+    fill is not required, and neither is a device keyword a service may fill,
+    unless its type is a model, which a service's prefix cannot give.
+    `services` maps only keywords the class takes and the session does not
+    fill.
     """
     # a default pydantic cannot write as JSON is left out of the schema
     with warnings.catch_warnings():
@@ -154,72 +151,17 @@ def entry_schema(
     ]
     if group == "devices":
         # a service gives a prefix string, which a model type refuses
-        keywords = [
+        required = [
             key
             for key in required
-            if key in parameters.fields and key not in parameters.models
+            if key not in parameters.fields or key in parameters.models
         ]
-        required = [key for key in required if key not in keywords]
         mapped = (
             {"not": {"enum": list(SESSION_KEYWORDS)}}
             if parameters.open
             else {"enum": list(parameters.fields)}
         )
-        rules: list[dict[str, Any]] = [
-            *({"anyOf": alternatives(key)} for key in keywords),
-            # the build lets a null `service` or `services` stand for none
-            {
-                "not": {
-                    "required": ["service", "services"],
-                    "properties": {
-                        "service": {"type": "string"},
-                        "services": {"type": "object"},
-                    },
-                }
-            },
-            {
-                "not": {
-                    "required": ["prefix", "service"],
-                    "properties": {"service": {"type": "string"}},
-                }
-            },
-            *({"not": given_both_ways(key)} for key in parameters.fields),
-            {"properties": {"services": {"propertyNames": mapped}}},
-        ]
-        if not parameters.open and "prefix" not in parameters.fields:
-            rules.append(
-                {
-                    "not": {
-                        "required": ["service"],
-                        "properties": {"service": {"type": "string"}},
-                    }
-                }
-            )
-        schema["allOf"] = rules
+        properties["services"]["propertyNames"] = mapped
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
     return schema
-
-
-def alternatives(keyword: str) -> list[dict[str, Any]]:
-    """Return the ways a device entry can give *keyword*: itself, or through a service."""
-    ways: list[dict[str, Any]] = [
-        {"required": [keyword]},
-        {
-            "required": ["services"],
-            "properties": {"services": {"type": "object", "required": [keyword]}},
-        },
-    ]
-    if keyword == "prefix":
-        ways.append(
-            {"required": ["service"], "properties": {"service": {"type": "string"}}}
-        )
-    return ways
-
-
-def given_both_ways(keyword: str) -> dict[str, Any]:
-    """Return the schema of a device entry giving *keyword* itself and through `services`."""
-    return {
-        "required": [keyword, "services"],
-        "properties": {"services": {"type": "object", "required": [keyword]}},
-    }

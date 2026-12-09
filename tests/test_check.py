@@ -503,3 +503,43 @@ def test_an_annotation_that_cannot_be_read_fails_the_component(
     )
 
     assert records(report)["u"] == "failed"
+
+
+@pytest.mark.parametrize(
+    ("plugin_id", "entry"),
+    [
+        ("prefixed", {"services": None}),
+        ("prefixed", {"service": None}),
+        ("prefixed", {"service": "ioc", "prefix": "X:"}),
+        ("prefixed", {"service": "ioc", "services": {"prefix": "ioc"}}),
+        ("prefixed", {"prefix": "X:", "services": {"prefix": "ioc"}}),
+        ("mock-stage", {"axis": "Y", "services": {"axis": "ioc"}}),
+        ("mock-stage", {"service": "ioc"}),
+    ],
+    ids=[
+        "services-null",
+        "service-null",
+        "service-and-prefix",
+        "service-and-services",
+        "prefix-both-ways",
+        "optional-both-ways",
+        "service-without-prefix",
+    ],
+)
+def test_check_fails_a_device_entry_the_build_refuses(
+    mock_plugin: None, plugin_id: str, entry: dict[str, object]
+) -> None:
+    """Fail each device entry the build refuses, or refuse its session."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "services": {"ioc": {**BUNDLE, "plugin_id": "stand-in"}},
+                "devices": {"d": {**BUNDLE, "plugin_id": plugin_id, **entry}},
+            }
+        ]
+    )
+
+    failed = [c.name for c in report.components if c.status == "failed"]
+    refused = [(r.kind, "device 'd'" in r.message) for r in report.refusals]
+    assert failed == ["d"] or refused == [("session", True)]
