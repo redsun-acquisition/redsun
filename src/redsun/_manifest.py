@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     Field,
+    Strict,
     ValidationError,
     WithJsonSchema,
     field_validator,
@@ -37,7 +38,7 @@ logger = logging.getLogger("redsun")
 ENTRY_POINT_GROUP: Final = "redsun.plugins"
 CLASS_PATH: Final = r"[A-Za-z_][\w.]*:[A-Za-z_]\w*"
 """A class written as `module:ClassName`, as a regular expression."""
-MANIFEST_VERSIONS: Final = (1.0,)
+MANIFEST_VERSIONS: Final = (1,)
 """The manifest format versions this redsun reads."""
 OWN_PLUGIN: Final = "redsun"
 """The plugin holding what `redsun` itself ships, short hook names included."""
@@ -56,6 +57,15 @@ ClassPath = Annotated[
     WithJsonSchema({"type": "string", "pattern": f"^{CLASS_PATH}$"}),
 ]
 """A class named as `module:ClassName`, imported only when a session uses it."""
+
+
+def whole_number(value: object) -> object:
+    """Read a float with no fractional part as the integer it equals."""
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+FormatVersion = Annotated[int, BeforeValidator(whole_number), Strict()]
+"""A format version: a whole number, also read when written as `1.0`."""
 
 
 def entry_mapping(value: object) -> object:
@@ -183,8 +193,8 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     name: str | None = None
     """The entry point's name; the manifest is left out if it differs."""
 
-    schema_version: float = Field(
-        default=1.0, strict=True, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
+    schema_version: FormatVersion = Field(
+        default=1, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
     )
     """The manifest format the file is written for, one of `MANIFEST_VERSIONS`."""
 
@@ -223,7 +233,7 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
 
     @field_validator("schema_version")
     @classmethod
-    def supported_schema_version(cls, value: float) -> float:
+    def supported_schema_version(cls, value: int) -> int:
         """Refuse a manifest format this redsun does not read."""
         if value not in MANIFEST_VERSIONS:
             known = ", ".join(str(version) for version in MANIFEST_VERSIONS)

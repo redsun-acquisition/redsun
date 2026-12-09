@@ -49,7 +49,7 @@ children; this is the application's own set.
 class SessionConfig:
     """The configuration an application was built from."""
 
-    schema_version: float = 1.0
+    schema_version: int = 1
     """Format of the session file."""
 
     frontend: str | None = None
