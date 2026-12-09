@@ -102,6 +102,10 @@ def described(
         return Described.model_validate(
             {**record, "status": "failed", "reason": str(error)}
         )
+    record["notes"] = {
+        **parameters.notes,
+        **unwritable_defaults(parameters, schema),
+    } or None
     refused = parameters.refusal is not None
     return Described.model_validate(
         {
@@ -165,3 +169,18 @@ def entry_schema(
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
     return schema
+
+
+def unwritable_defaults(
+    parameters: Parameters, schema: dict[str, Any]
+) -> dict[str, str]:
+    """Return the note for each key whose default *schema* leaves out, since JSON cannot hold it."""
+    properties = schema.get("properties", {})
+    return {
+        key: "its default cannot be written as JSON"
+        for key, (_, default) in parameters.fields.items()
+        if default is not ...
+        and key in properties
+        and "default" not in properties[key]
+        and key not in parameters.notes
+    }

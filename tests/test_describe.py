@@ -108,7 +108,7 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
     assert "default" not in schema["properties"]["marker"]
     assert schema["properties"]["plugin_id"] == {"const": "described"}
     assert sorted(schema["required"]) == ["plugin_id", "plugin_name"]
-    assert set(described.notes or {}) == {"scale", "missing"}
+    assert set(described.notes or {}) == {"scale", "missing", "marker"}
     assert report.refusals == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
     assert failed == {"described", "mapped", "unreadable"}
@@ -122,6 +122,15 @@ def test_a_component_that_builds_keeps_its_notes(mock_plugin: None) -> None:
     assert noted.status == "passed"
     assert set(noted.notes or {}) == {"gain", "later"}
     assert report.refusals == []
+
+
+def test_a_default_json_cannot_hold_is_noted(mock_plugin: None) -> None:
+    """Note a parameter whose default the schema leaves out, so it reads as neither required nor defaulted."""
+    report = describe_report("mock-bundle")
+    [described] = [c for c in report.components if c.plugin_id == "described"]
+
+    assert (described.notes or {})["marker"] == "its default cannot be written as JSON"
+    assert "marker" not in schema_of(report, "described")["required"]
 
 
 def test_a_device_keyword_a_service_may_fill_is_not_required(mock_plugin: None) -> None:
