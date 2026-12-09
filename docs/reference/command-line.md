@@ -137,10 +137,19 @@ form from it and check an entry against it:
 
 Which constructor parameters become keys follows the rules of
 [ADR 42](../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md).
+In a device's schema, a key that is neither `required`, nor has a `default`,
+nor carries a note that its default cannot be written as JSON, is one the
+entry gives itself or through `services`, and `redsun check` reports it
+missing when neither gives it. The schema holds no rule between keys, such as
+a keyword given both directly and through `services`; `redsun check` reports
+those.
+
 A component the session couldn't build is `failed`, with a `reason`, and has
 no `schema` when its class couldn't be imported. A component's `notes` name
 each parameter its schema can't fully describe, with the reason: a parameter
-without an annotation, for example, becomes a key that takes any value.
+without an annotation becomes a key that takes any value, and a parameter
+whose default cannot be written as JSON has no `default` in the schema and
+is not required.
 
 ### `check`
 
