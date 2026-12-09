@@ -93,6 +93,17 @@ class App(Session):
     anything: AsPresenter[Anything]
 
 
+def test_a_session_writes_its_schema_version_as_an_integer(
+    build: BuildSession,
+) -> None:
+    """Write `schema_version` as the integer `1` for a session read from a file saying `1.0`."""
+    session = build(App)
+    written = session.serialize()
+    session.shutdown()
+
+    assert written["schema_version"] == 1 and type(written["schema_version"]) is int
+
+
 def test_a_changed_session_rebuilds_from_what_it_wrote(
     build: BuildSession,
 ) -> None:
