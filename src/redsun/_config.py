@@ -386,14 +386,8 @@ class ComponentEntry(
     BaseModel,
     extra="allow",
     use_attribute_docstrings=True,
-    # what `pair_plugin_keys` refuses, which the generated schema cannot say
-    json_schema_extra={
-        "dependentRequired": {
-            "plugin_name": ["plugin_id"],
-            "plugin_id": ["plugin_name"],
-        },
-        "patternProperties": {"^plugin_(?!(name|id)$)": False},
-    },
+    # a misspelled plugin key, which pair_plugin_keys refuses at load
+    json_schema_extra={"patternProperties": {"^plugin_(?!(name|id)$)": False}},
 ):
     """A component's entry: the plugin it comes from, and its constructor keywords.
 

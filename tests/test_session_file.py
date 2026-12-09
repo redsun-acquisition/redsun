@@ -45,23 +45,35 @@ def test_loading_refuses_a_value_the_build_would(
 
 
 @pytest.mark.parametrize(
+    "section",
+    [
+        {"presenters": {"p": {"plugin_name": "redsun"}}},
+        {"views": {"v": {"plugin_id": "log"}}},
+    ],
+    ids=["name", "id"],
+)
+def test_loading_refuses_one_plugin_key_without_the_other(
+    section: dict[str, Any],
+) -> None:
+    """Refuse at load an entry giving one plugin key without the other."""
+    with pytest.raises(ConfigurationError, match="give both or neither"):
+        validate_session([], {"session": "s", **section})
+
+
+@pytest.mark.parametrize(
     ("section", "valid"),
     [
         pytest.param({"presenters": {"p": ENTRY}}, True, id="both"),
         pytest.param({"presenters": {"p": {"x": 1}}}, True, id="neither"),
         pytest.param(
-            {"presenters": {"p": {"plugin_name": "redsun"}}}, False, id="name"
-        ),
-        pytest.param({"views": {"v": {"plugin_id": "log"}}}, False, id="id"),
-        pytest.param(
             {"devices": {"d": {**ENTRY, "plugin_idd": "x"}}}, False, id="misspelled"
         ),
     ],
 )
-def test_the_schema_pairs_the_plugin_keys_as_loading_does(
+def test_the_schema_refuses_a_misspelled_plugin_key(
     section: dict[str, Any], valid: bool
 ) -> None:
-    """Refuse one plugin key without the other, and a misspelled one, in the schema."""
+    """Accept both plugin keys or neither in the schema, and refuse a misspelled one."""
     document = {"session": "s", **section}
     if valid:
         jsonschema.validate(document, session_file_schema())
