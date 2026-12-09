@@ -140,9 +140,11 @@ Which constructor parameters become keys follows the rules of
 In a device's schema, a key that is neither `required`, nor has a `default`,
 nor carries a note that its default cannot be written as JSON, is one the
 entry gives itself or through `services`, and `redsun check` reports it
-missing when neither gives it. The schema holds no rule between keys, such as
-a keyword given both directly and through `services`; `redsun check` reports
-those.
+missing when neither gives it. In a presenter's or view's schema, such a key
+is one the session may fill from a provider, so `redsun check` reports the
+component `undecided` when the file does not give it. The schema holds no
+rule between keys, such as a keyword given both directly and through
+`services`; `redsun check` reports those.
 
 A component the session couldn't build is `failed`, with a `reason`, and has
 no `schema` when its class couldn't be imported. A component's `notes` name

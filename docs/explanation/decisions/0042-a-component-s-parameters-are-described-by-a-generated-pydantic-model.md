@@ -75,14 +75,14 @@ class MyMotor(Device):
 }
 ```
 
-The record leaves out the properties every device entry takes, such as
-`service` and `autoconnect`. `prefix` is neither required nor given a
-default, because a service may give it, and one rule covers that case: in a
-device's schema, a key that is neither
-`required`, nor has a `default`, nor carries a note that its default cannot
-be written as JSON, is one the entry gives itself or through `services`, and
-`redsun check` reports it missing when neither gives it. `propertyNames`
-lets `services` map only the keywords the class takes. `calibration` stays
+The record shows `services` only for its `propertyNames`, which lets it map
+only the keywords the class takes, and leaves out the other properties every
+device entry takes, such as `service` and `autoconnect`. `prefix` is neither
+required nor given a default, because a service may give it, and one rule
+covers that case: in a device's schema, a key that is neither `required`,
+nor has a `default`, nor carries a note that its default cannot be written
+as JSON, is one the entry gives itself or through `services`, and
+`redsun check` reports it missing when neither gives it. `calibration` stays
 required, because a service gives only a prefix string, which a model type
 refuses. Rules between keys, such as `prefix` given both directly and
 through `services`, are `redsun check`'s alone; the schema states the shape
