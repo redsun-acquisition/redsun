@@ -18,7 +18,7 @@ Every key is optional. A key that is not in this table is refused.
 | Key | Type | Default | Holds |
 | --- | --- | --- | --- |
 | `name` | text | none | the name of the entry point; a manifest whose `name` differs from it is left out |
-| `schema_version` | number | `1.0` | the format the manifest is written for; this release reads `1.0`, and a manifest written for another format is left out |
+| `schema_version` | whole number | `1` | the format the manifest is written for; this release reads `1`, and a manifest written for another format is left out; it goes up as the [session file's](session-file.md#format-versions) does |
 | `devices` | mapping | empty | device classes, by id |
 | `presenters` | mapping | empty | presenter classes, by id |
 | `views` | mapping | empty | view classes, by id |

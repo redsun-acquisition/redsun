@@ -65,7 +65,7 @@ As a file, the application above looks like this:
 
 ```yaml
 # session.yaml
-schema_version: 1.0
+schema_version: 1
 frontend: qt
 session: my-session
 

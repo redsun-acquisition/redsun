@@ -452,6 +452,19 @@ change a reviewer can see, with no headers:
 A change that existing code must follow says so in its bullet. Leave out tests,
 coverage and the checks you ran: CI reports them on the pull request.
 
+### Format versions
+
+The session file and the plugin manifest each name their format in
+`schema_version`, and the
+[session-file reference](../reference/session-file.md#format-versions) says
+when that number goes up. Each released version keeps its files under
+`tests/formats/<kind>/<version>/`, such as `tests/formats/session-file/1/`,
+and `tests/test_formats.py` loads every one of them, so every later release
+must still read them. A change that makes one of them fail to load needs a
+new version, with its own folder, rather than an edit to the old files. A
+pull request that removes a key under the 0.x exception drops the key from
+those files.
+
 ### Changelog entries
 
 Each change a user will notice gets a file in `changelog.d/`, named after the
