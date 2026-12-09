@@ -67,33 +67,26 @@ class MyMotor(Device):
   "schema": {
     "properties": {
       "prefix": {"type": "string", "title": "Prefix"},
-      "calibration": {"$ref": "#/$defs/Calibration"}
+      "calibration": {"$ref": "#/$defs/Calibration"},
+      "services": {"propertyNames": {"enum": ["prefix", "calibration"]}, "...": "..."}
     },
-    "required": ["plugin_name", "plugin_id", "calibration"],
-    "allOf": [
-      {"anyOf": [{"required": ["prefix"]},
-                 {"required": ["services"],
-                  "properties": {"services": {"type": "object", "required": ["prefix"]}}},
-                 {"required": ["service"], "properties": {"service": {"type": "string"}}}]},
-      {"not": {"required": ["service", "services"],
-               "properties": {"service": {"type": "string"}, "services": {"type": "object"}}}},
-      {"not": {"required": ["prefix", "service"], "properties": {"service": {"type": "string"}}}},
-      {"not": {"required": ["prefix", "services"],
-               "properties": {"services": {"type": "object", "required": ["prefix"]}}}},
-      {"not": {"required": ["calibration", "services"],
-               "properties": {"services": {"type": "object", "required": ["calibration"]}}}},
-      {"properties": {"services": {"propertyNames": {"enum": ["prefix", "calibration"]}}}}
-    ]
+    "required": ["plugin_name", "plugin_id", "calibration"]
   }
 }
 ```
 
-The record leaves out the properties every device entry takes, such as
-`service` and `autoconnect`. The `anyOf` makes `prefix` required unless a
-service gives it, each `not` refuses two keys the build refuses together,
-and `propertyNames` lets `services` map only the keywords the class takes.
-`calibration` is required like any key, because a service gives only a
-prefix string, which a model type refuses.
+The record shows `services` only for its `propertyNames`, which lets it map
+only the keywords the class takes, and leaves out the other properties every
+device entry takes, such as `service` and `autoconnect`. `prefix` is neither
+required nor given a default, because a service may give it, and one rule
+covers that case: in a device's schema, a key that is neither `required`,
+nor has a `default`, nor carries a note that its default cannot be written
+as JSON, is one the entry gives itself or through `services`, and
+`redsun check` reports it missing when neither gives it. `calibration` stays
+required, because a service gives only a prefix string, which a model type
+refuses. Rules between keys, such as `prefix` given both directly and
+through `services`, are `redsun check`'s alone; the schema states the shape
+of each key.
 
 A key whose schema `pydantic` fails to write, such as one whose type names
 a forward reference it can't resolve, is reported in the component's

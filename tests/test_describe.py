@@ -108,7 +108,7 @@ def test_a_plugin_is_described_entry_by_entry(mock_plugin: None) -> None:
     assert "default" not in schema["properties"]["marker"]
     assert schema["properties"]["plugin_id"] == {"const": "described"}
     assert sorted(schema["required"]) == ["plugin_id", "plugin_name"]
-    assert set(described.notes or {}) == {"scale", "missing"}
+    assert set(described.notes or {}) == {"scale", "missing", "marker"}
     assert report.refusals == []
     failed = {c.plugin_id for c in report.components if c.status == "failed"}
     assert failed == {"described", "mapped", "unreadable"}
@@ -124,57 +124,56 @@ def test_a_component_that_builds_keeps_its_notes(mock_plugin: None) -> None:
     assert report.refusals == []
 
 
-@pytest.mark.parametrize(
-    ("entry", "valid"),
-    [
-        ({"prefix": "X:"}, True),
-        ({"service": "ioc"}, True),
-        ({"services": {"prefix": "ioc"}}, True),
-        ({}, False),
-    ],
-    ids=["prefix", "service", "services", "neither"],
-)
-def test_a_device_keyword_may_come_from_a_service(
-    mock_plugin: None, entry: dict[str, object], valid: bool
-) -> None:
-    """Accept the prefix itself or a service giving it, and refuse an entry with neither."""
-    schema = schema_of(describe_report("mock-bundle"), "prefixed")
+def test_a_default_json_cannot_hold_is_noted(mock_plugin: None) -> None:
+    """Note a parameter whose default the schema leaves out, so it reads as neither required nor defaulted."""
+    report = describe_report("mock-bundle")
+    [described] = [c for c in report.components if c.plugin_id == "described"]
 
-    full = {"plugin_name": "mock-bundle", "plugin_id": "prefixed", **entry}
-    assert Draft202012Validator(schema).is_valid(full) is valid
+    assert (described.notes or {})["marker"] == "its default cannot be written as JSON"
+    assert "marker" not in schema_of(report, "described")["required"]
+
+
+def test_a_noted_key_whose_default_json_cannot_hold_keeps_both_notes(
+    mock_plugin: None,
+) -> None:
+    """Follow the note of a key whose schema is incomplete with the note that its default cannot be written as JSON."""
+    report = describe_report("mock-bundle")
+    [modelled] = [c for c in report.components if c.plugin_id == "modelled"]
+
+    assert (modelled.notes or {})["unset"].endswith(
+        "; its default cannot be written as JSON"
+    )
+
+
+def test_a_device_keyword_a_service_may_fill_is_not_required(mock_plugin: None) -> None:
+    """Leave a device keyword a service may fill out of `required`, with no default, no note and no rule between keys."""
+    report = describe_report("mock-bundle")
+    [prefixed] = [c for c in report.components if c.plugin_id == "prefixed"]
+    schema = schema_of(report, "prefixed")
+
+    assert schema["required"] == ["plugin_name", "plugin_id"]
+    assert "default" not in schema["properties"]["prefix"]
+    assert "prefix" not in (prefixed.notes or {})
+    assert "allOf" not in schema
 
 
 @pytest.mark.parametrize(
     ("plugin_id", "entry"),
     [
-        ("prefixed", {"services": None}),
-        ("prefixed", {"service": None}),
-        ("prefixed", {"service": "ioc", "prefix": "X:"}),
-        ("prefixed", {"service": "ioc", "services": {"prefix": "ioc"}}),
-        ("prefixed", {"prefix": "X:", "services": {"prefix": "ioc"}}),
-        ("mock-stage", {"axis": "Y", "services": {"axis": "ioc"}}),
         ("prefixed", {"prefix": "X:", "services": {"gain": "ioc"}}),
         ("prefixed", {"prefix": "X:", "services": {"name": "ioc"}}),
         ("open", {"prefix": "X:", "services": {"path_provider": "ioc"}}),
-        ("mock-stage", {"service": "ioc"}),
     ],
     ids=[
-        "services-null",
-        "service-null",
-        "service-and-prefix",
-        "service-and-services",
-        "prefix-both-ways",
-        "optional-both-ways",
         "keyword-not-taken",
         "session-keyword",
         "session-keyword-of-open-class",
-        "service-without-prefix",
     ],
 )
-def test_a_device_schema_refuses_what_the_build_refuses(
+def test_a_device_schema_refuses_a_services_key_the_build_refuses(
     mock_plugin: None, plugin_id: str, entry: dict[str, object]
 ) -> None:
-    """Refuse in the described schema each device entry the build refuses."""
+    """Refuse in the described schema a `services` keyword the class does not take or the session fills."""
     device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
     schema = schema_of(describe_report("mock-bundle"), plugin_id)
     report = check_of(device)

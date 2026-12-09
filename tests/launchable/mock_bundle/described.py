@@ -100,10 +100,15 @@ class CalibratedDevice(Device):
 
 
 class ModelledDevice(Device):
-    """A device taking an optional model, and a model whose schema `pydantic` cannot write."""
+    """A device taking an optional model, and a model whose schema `pydantic` cannot write, given and defaulted."""
 
     def __init__(
-        self, prefix: str, maybe: Calibration | None, later: Later, name: str = ""
+        self,
+        prefix: str,
+        maybe: Calibration | None,
+        later: Later,
+        unset: Later = SENTINEL,  # type: ignore[assignment]
+        name: str = "",
     ) -> None:
         self.prefix = prefix
         super().__init__(name=name)
