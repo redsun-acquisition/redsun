@@ -170,10 +170,10 @@ def test_a_device_keyword_a_service_may_fill_is_not_required(mock_plugin: None) 
         "session-keyword-of-open-class",
     ],
 )
-def test_a_device_schema_refuses_what_the_build_refuses(
+def test_a_device_schema_refuses_a_services_key_the_build_refuses(
     mock_plugin: None, plugin_id: str, entry: dict[str, object]
 ) -> None:
-    """Refuse in the described schema each device entry the build refuses."""
+    """Refuse in the described schema a `services` keyword the class does not take or the session fills."""
     device = {"plugin_name": "mock-bundle", "plugin_id": plugin_id, **entry}
     schema = schema_of(describe_report("mock-bundle"), plugin_id)
     report = check_of(device)
