@@ -164,6 +164,15 @@ def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
 
 
 @pytest.mark.parametrize("given", [1, 1.0])
+def test_the_session_file_schema_lists_the_formats_read(given: object) -> None:
+    """Accept a session file for a format this redsun reads, written `1` or `1.0`, and refuse another, in the schema."""
+    schema = session_file_schema()
+    jsonschema.validate({"session": "s", "schema_version": given}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"session": "s", "schema_version": 2}, schema)
+
+
+@pytest.mark.parametrize("given", [1, 1.0])
 def test_the_manifest_schema_lists_the_formats_read(given: object) -> None:
     """Accept a manifest for a format this redsun reads, written `1` or `1.0`, and refuse another, in the schema."""
     schema = PluginManifest.model_json_schema()

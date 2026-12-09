@@ -40,6 +40,9 @@ views:
   image:
     plugin_name: mylab
     plugin_id: image-view
+  plot:
+    plugin_name: mylab
+    plugin_id: plot-view
 stacks:
   acquisition:
     plugin_name: mylab
@@ -50,6 +53,7 @@ layout:
   regions:
     center: {tabs: [image], current: image}
     left: {column: [motor_widget], sizes: [1]}
+    right: {row: [plot], sizes: [1]}
   sizes: {left: 0.3}
   hidden: [image]
 shortcuts:

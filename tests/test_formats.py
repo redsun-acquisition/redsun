@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from redsun._config import validate_session
+from redsun._config import load, validate_session
 from redsun._manifest import PluginManifest
 
 FORMATS = Path(__file__).parent / "formats"
@@ -24,7 +24,7 @@ def relative(path: Path) -> str:
 )
 def test_a_released_session_file_still_loads(path: Path) -> None:
     """Load every session file of every released format, at the version its folder names."""
-    loaded = validate_session([path], yaml.safe_load(path.read_text(encoding="utf-8")))
+    loaded = validate_session([path], load(path))
     assert loaded.schema_version == int(path.parent.name)
 
 
