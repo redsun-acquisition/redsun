@@ -386,8 +386,12 @@ class ComponentEntry(
     BaseModel,
     extra="allow",
     use_attribute_docstrings=True,
-    # a misspelled plugin key, which pair_plugin_keys refuses at load
-    json_schema_extra={"patternProperties": {"^plugin_(?!(name|id)$)": False}},
+    json_schema_extra={
+        # a misspelled plugin key, which pair_plugin_keys refuses at load
+        "patternProperties": {"^plugin_(?!(name|id)$)": False},
+        # validates as `true` does, but a type generator reads `{}` as a map
+        "additionalProperties": {},
+    },
 ):
     """A component's entry: the plugin it comes from, and its constructor keywords.
 
@@ -788,7 +792,6 @@ def session_file_schema() -> dict[str, Any]:
     properties = schema["properties"]
     del properties["transport"]
     properties["schema_version"]["enum"] = list(SCHEMA_VERSIONS)
-    properties["frontend"]["anyOf"][0]["enum"] = sorted(frontends())
     properties["services"] = {
         "type": "object",
         "properties": {TRANSPORT_KEY: {"enum": sorted(TRANSPORTS)}},

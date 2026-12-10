@@ -163,6 +163,21 @@ def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
     )
 
 
+def test_the_session_file_schema_does_not_depend_on_the_frontends_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Write the same session-file schema whatever frontends this environment registers."""
+    before = session_file_schema()
+    monkeypatch.setattr("redsun._config.frontends", dict)
+    assert session_file_schema() == before
+
+
+@pytest.mark.parametrize("name", ["ComponentEntry", "DeviceEntry"])
+def test_an_open_entry_keeps_its_other_keys_as_a_map(name: str) -> None:
+    """Write `additionalProperties: {}` on an open entry, which a type generator reads as a map keeping the constructor keys."""
+    assert session_file_schema()["$defs"][name]["additionalProperties"] == {}
+
+
 @pytest.mark.parametrize("given", [1, 1.0])
 def test_the_session_file_schema_lists_the_formats_read(given: object) -> None:
     """Accept a session file for a format this redsun reads, written `1` or `1.0`, and refuse another, in the schema."""
