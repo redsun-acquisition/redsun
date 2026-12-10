@@ -192,7 +192,10 @@ def test_the_session_file_schema_does_not_depend_on_the_frontends_installed(
     assert session_file_schema() == before
 
 
-@pytest.mark.parametrize("name", ["ComponentEntry", "DeviceEntry"])
+@pytest.mark.parametrize(
+    "name",
+    ["ComponentEntry", "DeviceEntry", "PresenterEntry", "ViewEntry", "StackEntry"],
+)
 def test_an_open_entry_keeps_its_other_keys_as_a_map(name: str) -> None:
     """Write `additionalProperties: {}` on an open entry, which a type generator reads as a map keeping the constructor keys."""
     assert session_file_schema()["$defs"][name]["additionalProperties"] == {}
