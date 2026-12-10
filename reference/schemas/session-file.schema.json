@@ -37,8 +37,7 @@
               },
               {
                 "$ref": "#/$defs/TabsEntry"
-              },
-              {}
+              }
             ]
           },
           "title": "Column",
@@ -68,7 +67,7 @@
       "type": "object"
     },
     "ComponentEntry": {
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "A component's entry: the plugin it comes from, and its constructor keywords.\n\nEvery key besides the plugin keys is a keyword for the component's\nconstructor, which checks them when the component is built.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -184,7 +183,7 @@
       "type": "object"
     },
     "DeviceEntry": {
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "A device's entry, with the keys the container keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -273,8 +272,7 @@
               },
               {
                 "$ref": "#/$defs/TabsEntry"
-              },
-              {}
+              }
             ]
           },
           "default": {},
@@ -305,7 +303,7 @@
       "type": "object"
     },
     "PresenterEntry": {
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "A presenter's entry, with the key the session keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -374,8 +372,7 @@
               },
               {
                 "$ref": "#/$defs/TabsEntry"
-              },
-              {}
+              }
             ]
           },
           "title": "Row",
@@ -405,7 +402,7 @@
       "type": "object"
     },
     "StackEntry": {
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "A stack's entry: the plugin it comes from, and one mapping of keywords per role.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -514,7 +511,7 @@
       "type": "object"
     },
     "ViewEntry": {
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "A view's entry, with the keys the session keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -635,10 +632,7 @@
     "frontend": {
       "anyOf": [
         {
-          "type": "string",
-          "enum": [
-            "qt"
-          ]
+          "type": "string"
         },
         {
           "type": "null"
