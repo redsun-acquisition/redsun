@@ -10,7 +10,7 @@ import pydantic
 import pytest
 
 from redsun import ConfigurationError
-from redsun._config import session_file_schema, validate_session
+from redsun._config import load, session_file_schema, validate_session
 from redsun._manifest import PluginManifest
 
 ENTRY = {"plugin_name": "redsun", "plugin_id": "positioner"}
@@ -163,9 +163,64 @@ def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:
     )
 
 
-def test_the_manifest_schema_lists_the_formats_read() -> None:
-    """Accept a manifest for a format this redsun reads, and refuse another, in the schema."""
-    schema = PluginManifest.model_json_schema()
-    jsonschema.validate({"schema_version": 1.0}, schema)
+@pytest.mark.parametrize("given", [1, 1.0])
+def test_the_session_file_schema_lists_the_formats_read(given: object) -> None:
+    """Accept a session file for a format this redsun reads, written `1` or `1.0`, and refuse another, in the schema."""
+    schema = session_file_schema()
+    jsonschema.validate({"session": "s", "schema_version": given}, schema)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"schema_version": 2.0}, schema)
+        jsonschema.validate({"session": "s", "schema_version": 2}, schema)
+
+
+@pytest.mark.parametrize("given", [1, 1.0])
+def test_the_manifest_schema_lists_the_formats_read(given: object) -> None:
+    """Accept a manifest for a format this redsun reads, written `1` or `1.0`, and refuse another, in the schema."""
+    schema = PluginManifest.model_json_schema()
+    jsonschema.validate({"schema_version": given}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"schema_version": 2}, schema)
+
+
+@pytest.mark.parametrize("given", [1, 1.0])
+def test_a_whole_number_version_loads_as_an_integer(given: object) -> None:
+    """Read `schema_version` written as `1` or `1.0` as the integer `1`."""
+    loaded = validate_session([], {"session": "s", "schema_version": given})
+    assert loaded.schema_version == 1 and type(loaded.schema_version) is int
+
+
+@pytest.mark.parametrize("given", [1.5, "1", True, 2])
+def test_loading_refuses_a_version_it_does_not_read(given: object) -> None:
+    """Refuse a `schema_version` that is a fraction, a string, a boolean or a format this redsun does not read."""
+    with pytest.raises(ConfigurationError, match=re.escape("schema_version: ")):
+        validate_session([], {"session": "s", "schema_version": given})
+
+
+def test_loading_names_the_version_it_reads() -> None:
+    """Name the version this redsun reads when refusing another."""
+    with pytest.raises(
+        ConfigurationError,
+        match=re.escape("schema_version: this redsun reads 1, not 2"),
+    ):
+        validate_session([], {"session": "s", "schema_version": 2})
+
+
+def test_an_old_and_a_new_file_layered_together_load() -> None:
+    """Load a file saying `1.0` under one saying `1`, since both name the same format."""
+    loaded = validate_session(
+        [], load([{"session": "s", "schema_version": 1.0}, {"schema_version": 1}])
+    )
+    assert loaded.schema_version == 1
+
+
+@pytest.mark.parametrize("given", [1, 1.0])
+def test_a_whole_number_manifest_version_loads_as_an_integer(given: object) -> None:
+    """Read a manifest's `schema_version` written as `1` or `1.0` as the integer `1`."""
+    manifest = PluginManifest.model_validate({"schema_version": given})
+    assert manifest.schema_version == 1 and type(manifest.schema_version) is int
+
+
+@pytest.mark.parametrize("given", [1.5, "1", True, 2])
+def test_a_manifest_version_it_does_not_read_is_refused(given: object) -> None:
+    """Refuse a manifest `schema_version` that is a fraction, a string, a boolean or a format this redsun does not read."""
+    with pytest.raises(pydantic.ValidationError, match="schema_version"):
+        PluginManifest.model_validate({"schema_version": given})

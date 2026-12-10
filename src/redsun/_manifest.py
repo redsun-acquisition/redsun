@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import entry_points
 from importlib.resources import as_file, files
-from typing import TYPE_CHECKING, Annotated, Final, Self
+from typing import TYPE_CHECKING, Annotated, Final, Self, TypeVar
 
 import yaml
 from pydantic import (
@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     Field,
+    Strict,
     ValidationError,
     WithJsonSchema,
     field_validator,
@@ -37,10 +38,12 @@ logger = logging.getLogger("redsun")
 ENTRY_POINT_GROUP: Final = "redsun.plugins"
 CLASS_PATH: Final = r"[A-Za-z_][\w.]*:[A-Za-z_]\w*"
 """A class written as `module:ClassName`, as a regular expression."""
-MANIFEST_VERSIONS: Final = (1.0,)
+MANIFEST_VERSIONS: Final = (1,)
 """The manifest format versions this redsun reads."""
 OWN_PLUGIN: Final = "redsun"
 """The plugin holding what `redsun` itself ships, short hook names included."""
+
+T = TypeVar("T")
 
 
 def class_path(value: str) -> str:
@@ -56,6 +59,21 @@ ClassPath = Annotated[
     WithJsonSchema({"type": "string", "pattern": f"^{CLASS_PATH}$"}),
 ]
 """A class named as `module:ClassName`, imported only when a session uses it."""
+
+
+def ensure_is_whole_integer(value: T) -> T | int:
+    """Turn a float with no fractional part into an `int`.
+
+    `1.0` comes back as `1`. Any other value, `1.5` included, comes back unchanged.
+    """
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+FormatVersion = Annotated[int, BeforeValidator(ensure_is_whole_integer), Strict()]
+"""The type of `schema_version`: an `int`, which also accepts `1.0` as `1`.
+
+A string, a boolean or a float with a fractional part, such as `1.5`, is refused.
+"""
 
 
 def entry_mapping(value: object) -> object:
@@ -183,8 +201,8 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     name: str | None = None
     """The entry point's name; the manifest is left out if it differs."""
 
-    schema_version: float = Field(
-        default=1.0, strict=True, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
+    schema_version: FormatVersion = Field(
+        default=1, json_schema_extra={"enum": list(MANIFEST_VERSIONS)}
     )
     """The manifest format the file is written for, one of `MANIFEST_VERSIONS`."""
 
@@ -223,12 +241,12 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
 
     @field_validator("schema_version")
     @classmethod
-    def supported_schema_version(cls, value: float) -> float:
+    def supported_schema_version(cls, value: int) -> int:
         """Refuse a manifest format this redsun does not read."""
         if value not in MANIFEST_VERSIONS:
-            known = ", ".join(str(version) for version in MANIFEST_VERSIONS)
+            known = " or ".join(str(version) for version in MANIFEST_VERSIONS)
             raise ValueError(
-                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"this redsun reads {known}, not {value}; "
                 f"upgrade redsun or write the manifest for {MANIFEST_VERSIONS[-1]}"
             )
         return value

@@ -280,7 +280,7 @@ def test_a_plugin_whose_manifest_is_invalid_is_left_out(
 
 def test_a_manifest_for_another_format_is_left_out(tmp_path: Path) -> None:
     """Skip a manifest whose `schema_version` this redsun does not read, naming both versions."""
-    (tmp_path / "redsun.yaml").write_text("schema_version: 2.0\n")
+    (tmp_path / "redsun.yaml").write_text("schema_version: 2\n")
     entry = mock.Mock(spec=EntryPoint)
     entry.name = "bad-bundle"
     entry.value = "redsun.yaml"
@@ -293,7 +293,7 @@ def test_a_manifest_for_another_format_is_left_out(tmp_path: Path) -> None:
         [found] = survey()
 
     assert found.manifest is None
-    assert "schema_version 2.0 is not one this redsun reads (1.0)" in found.problem
+    assert "schema_version: this redsun reads 1, not 2" in found.problem
 
 
 @pytest.mark.parametrize(

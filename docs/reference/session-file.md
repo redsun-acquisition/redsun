@@ -17,7 +17,7 @@ Every key is optional.
 
 | Key | Type | Default | Holds |
 | --- | --- | --- | --- |
-| `schema_version` | number | `1.0` | the format of the file; `1.0` is the only one |
+| `schema_version` | whole number | `1` | the [format](#format-versions) of the file; `1` is the only one |
 | `session` | text | the name of the session class | the name of the session |
 | `frontend` | `qt` | the frontend of the session class | the registered frontend to build on |
 | `strict` | true or false | `false` | whether a component that fails to build or to set up stops the session |
@@ -42,7 +42,7 @@ Every key is optional.
 A file given to `Session.from_config` must set `session`.
 
 ```yaml
-schema_version: 1.0
+schema_version: 1
 session: my-lab
 frontend: qt
 strict: false
@@ -317,3 +317,19 @@ The providers `redsun` ships, by short name:
 hooks:
   configure_application: napari
 ```
+
+## Format versions
+
+`schema_version` names the format a file is written in, as a whole number,
+and loading refuses a file written for a format this `redsun` does not read.
+A file that says `1.0` still loads, as `1`.
+
+The number goes up only when a file valid at one version becomes invalid at
+the next, or means something else there: a key removed or renamed, a type
+narrowed, a new required key, or a key whose meaning changes. A new optional
+key leaves the version as it is, because every file valid before stays valid
+and means the same.
+
+While `redsun` is 0.x, one exception holds: a key removed after a release
+that deprecated it leaves the version as it is. The release that removes the
+key refuses it by name and says what to write instead.

@@ -1637,9 +1637,12 @@ class Session(BuildableSession):
 
         Layered sources are merged before anything is built, so what comes
         back is one flat configuration whatever the session was built from.
+        A `schema_version` written `1.0` comes back as `1`.
         """
-        self._configuration()
+        file = self._configuration()
         config = deepcopy(self._merged)
+        if "schema_version" in config:
+            config["schema_version"] = file.schema_version
         for declaration in self._declarations.values():
             entry = self._entry_for(declaration)
             if entry is not None:

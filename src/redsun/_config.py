@@ -40,7 +40,7 @@ from redsun.services._transports import TRANSPORT_KEY, TRANSPORTS, transport_of
 from redsun.view import Column, Row, Tabs, WindowLayout
 
 from ._hooks import HookGroup, group_hook_entries
-from ._manifest import problem_lines
+from ._manifest import FormatVersion, problem_lines
 from .view._layout import (
     layout_problems,
     refuse_problems,
@@ -91,7 +91,7 @@ COMPONENT_SECTIONS: Final = frozenset(
 REPLACED_WHOLE: Final = frozenset({"layout"})
 """Sections a later source replaces whole rather than merging into the earlier one."""
 
-SCHEMA_VERSIONS: Final = (1.0,)
+SCHEMA_VERSIONS: Final = (1,)
 """The session file schema versions this redsun reads."""
 
 PLUGIN_KEYS: Final = ("plugin_name", "plugin_id")
@@ -624,7 +624,7 @@ class ComputeConfig(BaseModel, extra="forbid", use_attribute_docstrings=True):
 class SessionFile(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """A session file, after its layers are merged."""
 
-    schema_version: float = Field(1.0, strict=True)
+    schema_version: FormatVersion = 1
     """The schema the file is written for, one of `SCHEMA_VERSIONS`."""
 
     frontend: str | None = None
@@ -766,12 +766,12 @@ class SessionFile(BaseModel, extra="forbid", use_attribute_docstrings=True):
 
     @field_validator("schema_version")
     @classmethod
-    def supported_schema_version(cls, value: float) -> float:
+    def supported_schema_version(cls, value: int) -> int:
         """Refuse a schema version this redsun does not read."""
         if value not in SCHEMA_VERSIONS:
-            known = ", ".join(str(version) for version in SCHEMA_VERSIONS)
+            known = " or ".join(str(version) for version in SCHEMA_VERSIONS)
             raise ValueError(
-                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"this redsun reads {known}, not {value}; "
                 f"upgrade redsun or write the file for {SCHEMA_VERSIONS[-1]}"
             )
         return value
