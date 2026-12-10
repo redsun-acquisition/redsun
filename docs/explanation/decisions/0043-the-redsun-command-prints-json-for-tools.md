@@ -73,8 +73,8 @@ several releases picks the newest folder not newer than the
 `0.19.1.dev3`, reads the newest folder, since its reports may already have
 the coming release's shape. The schemas of the session file and the plugin
 manifest sit beside them, one per format version at
-`schemas/<kind>/<version>.schema.json`, such as
-`schemas/session-file/1.schema.json`; each follows the models while its
+`schemas/<kind>/v<version>.schema.json`, such as
+`schemas/session-file/v1.schema.json`; each follows the models while its
 version is current and stays as it is once the next version arrives. The
 functions that build the reports stay private, and each command is a thin
 wrapper over one.
@@ -141,7 +141,7 @@ redsun-tools check lab.yaml
   `redsun --example`.
 - A tool generates its report types from `schemas/reports/` and picks
   them by `redsun_version`, and its session-file and manifest types from
-  `schemas/<kind>/`, picked by `schema_version`.
+  `schemas/<kind>/v<version>.schema.json`, picked by `schema_version`.
 - A change to the commands or their reports needs no changelog entry of its
   own while they stay private.
 - `typer` is no longer a dependency of `redsun`.

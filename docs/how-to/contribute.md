@@ -466,7 +466,7 @@ folder, rather than an edit to the old files. A pull request that removes a
 key under the 0.x exception drops the key from those files.
 
 `scripts/export_schemas.py` writes the JSON Schema of each format to
-`schemas/<kind>/<version>.schema.json` and of each report to
+`schemas/<kind>/v<version>.schema.json` and of each report to
 `schemas/reports/<release>/`, and `tests/test_export_schemas.py` fails when
 a committed schema no longer matches its model; run the script and commit
 what it writes. A format version's schema follows the models while that

@@ -26,7 +26,7 @@ def check_against_its_schema(path: Path) -> None:
     """Validate the file at *path* against the committed schema of its format version."""
     kind, version = path.relative_to(FORMATS).parts[:2]
     schema = json.loads(
-        (SCHEMAS / kind / f"{version}.schema.json").read_text(encoding="utf-8")
+        (SCHEMAS / kind / f"v{version}.schema.json").read_text(encoding="utf-8")
     )
     Draft202012Validator(schema).validate(
         yaml.safe_load(path.read_text(encoding="utf-8"))

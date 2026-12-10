@@ -3,7 +3,7 @@
 Each lands in `schemas/`, which is committed: a program reading a file or a
 report takes its types from there, and a test fails when a schema no longer
 matches its model. A file format's schema sits at
-`schemas/<kind>/<version>.schema.json`, and the reports' at
+`schemas/<kind>/v<version>.schema.json`, and the reports' at
 `schemas/reports/<release>/`. A copy of each also lands in
 `docs/reference/schemas/`, which the docs build publishes, so an editor can
 check a file against it while the file is written.
@@ -29,10 +29,10 @@ REPORT_RELEASE: Final = "0.19.0"
 def schema_files() -> dict[Path, dict[str, Any]]:
     """Return each committed schema by its path below `schemas/`."""
     files = {
-        Path("session-file", f"{SCHEMA_VERSIONS[-1]}.schema.json"): (
+        Path("session-file", f"v{SCHEMA_VERSIONS[-1]}.schema.json"): (
             session_file_schema()
         ),
-        Path("plugin-manifest", f"{MANIFEST_VERSIONS[-1]}.schema.json"): (
+        Path("plugin-manifest", f"v{MANIFEST_VERSIONS[-1]}.schema.json"): (
             PluginManifest.model_json_schema()
         ),
     }
@@ -49,14 +49,13 @@ def write(path: Path, schema: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    """Write each schema under `schemas/`, and a copy named after its kind or report."""
+    """Write each schema under `schemas/`, and a copy with no version in its path."""
     for path, schema in schema_files().items():
         write(COMMITTED / path, schema)
-        kind = path.parts[0]
-        write(
-            PUBLISHED / (path.name if kind == "reports" else f"{kind}.schema.json"),
-            schema,
-        )
+        if path.parts[0] == "reports":
+            write(PUBLISHED / path.name, schema)
+        else:
+            write(PUBLISHED / f"{path.parts[0]}.schema.json", schema)
 
 
 if __name__ == "__main__":
