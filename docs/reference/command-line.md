@@ -107,7 +107,8 @@ and the command still exits with 0.
 
 The command imports each frontend to find its `status`, `qt` included. A
 frontend whose packages are missing, such as `qt` with no Qt binding
-installed, is `failed`, with a `reason` saying why.
+installed, is `failed`, with a `reason` saying why, and the command still
+exits with 0.
 
 ### `describe`
 
