@@ -37,8 +37,8 @@ write in a last session file, and gains nothing from breaking `--example`.
 
 The command is one `argparse` parser with subparsers, and the commands for
 tools print JSON only. Their contract with a tool is the committed JSON
-Schemas under `schemas/`, and each report names the release that wrote it in
-`redsun_version`.
+Schemas under `schemas/reports/`, and each report names the release that
+wrote it in `redsun_version`.
 
 Each subparser registers the function that runs it, and `parse_args` fills a
 namespace class that declares every value with its type, so each handler is
@@ -64,12 +64,20 @@ A report command writes one JSON object on standard output, as UTF-8
 whatever the console's encoding, and nothing else; standard error is text
 for people, and the exit code says what happened. `redsun_version` names
 the release that wrote a report. A report's shape is fixed once a release
-ships it; on `main` it may still change. From 0.19.0 on, a release that
-changes a report keeps the earlier shapes in `schemas/reports/<release>/`,
-named after the release that introduced them, so a program reading several
-releases picks the newest folder not newer than the `redsun_version` it
-reads. The functions that build the reports stay private, and each command
-is a thin wrapper over one.
+ships it; on `main` it may still change. Its schema sits in
+`schemas/reports/<release>/`, the folder of the release that introduced the
+shape, and changes in place until that release ships. The first change to a
+shape after that adds a folder for the coming release, so a program reading
+several releases picks the newest folder not newer than the
+`redsun_version` it reads. A build that is not a release, such as
+`0.19.1.dev3`, reads the newest folder, since its reports may already have
+the coming release's shape. The schemas of the session file and the plugin
+manifest sit beside them, one per format version at
+`schemas/<kind>/v<version>.schema.json`, such as
+`schemas/session-file/v1.schema.json`; each follows the models while its
+version is current and stays as it is once the next version arrives. The
+functions that build the reports stay private, and each command is a thin
+wrapper over one.
 
 The top level keeps `--version` and `--example [STYLE]` as 0.18 released
 them. `run` loses `--mock` and `--strict`, and `describe` takes a plugin
@@ -131,8 +139,9 @@ redsun-tools check lab.yaml
 
 - Someone using 0.18 sees no change to `redsun --version` or
   `redsun --example`.
-- A tool generates its types from `schemas/` and picks them by
-  `redsun_version`.
+- A tool generates its report types from `schemas/reports/` and picks
+  them by `redsun_version`, and its session-file and manifest types from
+  `schemas/<kind>/v<version>.schema.json`, picked by `schema_version`.
 - A change to the commands or their reports needs no changelog entry of its
   own while they stay private.
 - `typer` is no longer a dependency of `redsun`.

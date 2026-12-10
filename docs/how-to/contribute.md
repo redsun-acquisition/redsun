@@ -459,11 +459,22 @@ The session file and the plugin manifest each name their format in
 [session-file reference](../reference/session-file.md#format-versions) says
 when that number goes up. Each released version keeps its files under
 `tests/formats/<kind>/<version>/`, such as `tests/formats/session-file/1/`,
-and `tests/test_formats.py` loads every one of them, so every later release
-must still read them. A change that makes one of them fail to load needs a
-new version, with its own folder, rather than an edit to the old files. A
-pull request that removes a key under the 0.x exception drops the key from
-those files.
+and `tests/test_formats.py` loads every one of them and checks it against
+its version's schema, so every later release must still read them. A change
+that makes one of them fail to load needs a new version, with its own
+folder, rather than an edit to the old files. A pull request that removes a
+key under the 0.x exception drops the key from those files.
+
+`scripts/export_schemas.py` writes the JSON Schema of each format to
+`schemas/<kind>/v<version>.schema.json` and of each report to
+`schemas/reports/<release>/`, and `tests/test_export_schemas.py` fails when
+a committed schema no longer matches its model; run the script and commit
+what it writes. A format version's schema follows the models while that
+version is current, and once the next version arrives the old file stays as
+it is. A report's schema changes in place until the release
+`REPORT_RELEASE` names ships. After a release, the first change to a report
+shape adds a folder for the coming release and moves `REPORT_RELEASE` to
+it.
 
 ### Changelog entries
 

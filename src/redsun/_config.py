@@ -32,6 +32,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from pydantic_core import PydanticCustomError
 
 from redsun.compute import Preset, Priority
@@ -386,8 +387,12 @@ class ComponentEntry(
     BaseModel,
     extra="allow",
     use_attribute_docstrings=True,
-    # a misspelled plugin key, which pair_plugin_keys refuses at load
-    json_schema_extra={"patternProperties": {"^plugin_(?!(name|id)$)": False}},
+    json_schema_extra={
+        # a misspelled plugin key, which pair_plugin_keys refuses at load
+        "patternProperties": {"^plugin_(?!(name|id)$)": False},
+        # validates as `true` does, but a type generator reads `{}` as a map
+        "additionalProperties": {},
+    },
 ):
     """A component's entry: the plugin it comes from, and its constructor keywords.
 
@@ -548,7 +553,8 @@ NodeEntry: TypeAlias = Annotated[
     | Annotated[RowEntry, Tag("node:row")]
     | Annotated[ColumnEntry, Tag("node:column")]
     | Annotated[TabsEntry, Tag("node:tabs")]
-    | Annotated[Any, AfterValidator(unknown_node), Tag("node:unknown")],
+    # only refuses; as `{}` in the schema's oneOf it would match every node
+    | Annotated[SkipJsonSchema[Any], AfterValidator(unknown_node), Tag("node:unknown")],
     Discriminator(node_kind),
 ]
 """A view's name, or views arranged together, as a session file writes them."""
@@ -788,7 +794,6 @@ def session_file_schema() -> dict[str, Any]:
     properties = schema["properties"]
     del properties["transport"]
     properties["schema_version"]["enum"] = list(SCHEMA_VERSIONS)
-    properties["frontend"]["anyOf"][0]["enum"] = sorted(frontends())
     properties["services"] = {
         "type": "object",
         "properties": {TRANSPORT_KEY: {"enum": sorted(TRANSPORTS)}},

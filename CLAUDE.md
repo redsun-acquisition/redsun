@@ -57,8 +57,9 @@ redsun/
 |                              mypy_qt.py (tox mypy legs),
 |                              release_notes.py (a release's notes),
 |                              screenshots.py (tutorial window pictures, docs build)
-|-- schemas/                   JSON Schema of each command report, exported by
-|                              scripts/export_schemas.py and checked by a test
+|-- schemas/                   JSON Schema of each file format and each command
+|                              report, exported by scripts/export_schemas.py and
+|                              checked by a test
 |-- changelog.d/               towncrier entry files, one per change
 |-- .github/workflows/         CI, changelog entry check, docs
 |-- .claude/                   agents, commands, docs-conventions skill
