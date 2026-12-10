@@ -75,7 +75,8 @@ Each command has a help of its own, such as `redsun check --help`.
 `redsun plugins` reports which plugins this environment has. Its report adds
 `plugins`, one object for each plugin whose
 [manifest](../explanation/glossary.md#manifest) loaded, holding what the
-manifest lists:
+manifest lists, and `frontends`, one object for each frontend a session file
+can name:
 
 ```json
 {
@@ -91,7 +92,8 @@ manifest lists:
         {"group": "services", "plugin_id": "stage-ioc", "module": "mylab.iocs.stage"}
       ]
     }
-  ]
+  ],
+  "frontends": [{"name": "qt", "status": "passed"}]
 }
 ```
 
@@ -102,6 +104,10 @@ plugin's: `mylab-devices` is what you install, and `mylab` is what a session
 file names. A plugin whose manifest can't be read or is invalid is left out
 of `plugins` and listed among the `refusals`, with `manifest` as its `kind`,
 and the command still exits with 0.
+
+The command imports each frontend to find its `status`, `qt` included. A
+frontend whose packages are missing, such as `qt` with no Qt binding
+installed, is `failed`, with a `reason` saying why.
 
 ### `describe`
 

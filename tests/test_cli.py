@@ -272,6 +272,30 @@ def test_plugins_lists_a_plugin_whose_distribution_cannot_be_read(
     assert "distribution" not in plugin
 
 
+def test_plugins_reports_each_registered_frontend(
+    mock_plugin: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """List each frontend registered under `redsun.frontends`, passed when it imports."""
+    assert main(["plugins"]) == 0
+    frontends = json.loads(capsys.readouterr().out)["frontends"]
+    assert {"name": "qt", "status": "passed"} in frontends
+
+
+def test_plugins_without_a_qt_binding_reports_qt_failed(
+    mock_plugin: None,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report `qt` failed with the import error when Qt cannot be imported, and still list the plugins."""
+    monkeypatch.setitem(sys.modules, "redsun.qt", None)
+
+    assert main(["plugins"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    [qt] = [f for f in report["frontends"] if f["name"] == "qt"]
+    assert qt["status"] == "failed" and qt["reason"].startswith("cannot be imported: ")
+    assert [p["plugin_name"] for p in report["plugins"]] == ["mock-bundle"]
+
+
 def test_the_command_loads_without_a_qt_binding() -> None:
     """Import the command and print its help in a process where no Qt binding can be imported."""
     done = subprocess.run(
