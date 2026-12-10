@@ -255,7 +255,8 @@ def plugins_report() -> PluginsReport:
     for name, entry_point in sorted(frontends().items()):
         try:
             entry_point.load()
-        except ImportError as error:
+        # a QT_API qtpy does not know raises ValueError, a renamed class AttributeError
+        except (ImportError, AttributeError, RuntimeError, ValueError) as error:
             registered.append(
                 RegisteredFrontend(
                     name=name, status="failed", reason=f"cannot be imported: {error}"
