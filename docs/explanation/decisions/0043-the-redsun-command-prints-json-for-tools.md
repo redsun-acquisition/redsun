@@ -71,7 +71,8 @@ shape after that adds a folder for the coming release, so a program reading
 several releases picks the newest folder not newer than the
 `redsun_version` it reads. The schemas of the session file and the plugin
 manifest sit beside them, one per format version at
-`schemas/<kind>/<version>.schema.json`; each follows the models while its
+`schemas/<kind>/<version>.schema.json`, such as
+`schemas/session-file/1.schema.json`; each follows the models while its
 version is current and stays as it is once the next version arrives. The
 functions that build the reports stay private, and each command is a thin
 wrapper over one.

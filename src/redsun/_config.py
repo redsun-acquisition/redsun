@@ -553,6 +553,7 @@ NodeEntry: TypeAlias = Annotated[
     | Annotated[RowEntry, Tag("node:row")]
     | Annotated[ColumnEntry, Tag("node:column")]
     | Annotated[TabsEntry, Tag("node:tabs")]
+    # only refuses; as `{}` in the schema's oneOf it would match every node
     | Annotated[SkipJsonSchema[Any], AfterValidator(unknown_node), Tag("node:unknown")],
     Discriminator(node_kind),
 ]
