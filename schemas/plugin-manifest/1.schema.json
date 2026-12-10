@@ -1,0 +1,368 @@
+{
+  "$defs": {
+    "ListedClass": {
+      "additionalProperties": false,
+      "description": "A class a manifest lists, written as its class path alone or as a mapping.",
+      "properties": {
+        "class": {
+          "description": "The class, as `module:ClassName`.",
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "title": "Class",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line about the component, for a tool listing what a plugin offers.",
+          "title": "Description"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "title": "ListedClass",
+      "type": "object"
+    },
+    "ListedDevice": {
+      "additionalProperties": false,
+      "description": "A device class a manifest lists.",
+      "properties": {
+        "class": {
+          "description": "The class, as `module:ClassName`.",
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "title": "Class",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line about the component, for a tool listing what a plugin offers.",
+          "title": "Description"
+        },
+        "suggested_services": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The ids under `services` of the services the plugin ships for the device.\n\nEach is given by the constructor keyword its prefix fills.",
+          "title": "Suggested Services"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "title": "ListedDevice",
+      "type": "object"
+    },
+    "ListedView": {
+      "additionalProperties": false,
+      "description": "A view class a manifest lists.",
+      "properties": {
+        "class": {
+          "description": "The class, as `module:ClassName`.",
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "title": "Class",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line about the component, for a tool listing what a plugin offers.",
+          "title": "Description"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The text the window shows for the view, unless the session gives one.",
+          "title": "Title"
+        }
+      },
+      "required": [
+        "class"
+      ],
+      "title": "ListedView",
+      "type": "object"
+    },
+    "ServiceEntry": {
+      "additionalProperties": false,
+      "description": "How a manifest launches a service; a session file may override any of it.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line about the service, for a tool listing what a plugin offers.",
+          "title": "Description"
+        },
+        "module": {
+          "description": "Module run as `python -m <module>`.",
+          "title": "Module",
+          "type": "string"
+        },
+        "args": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": [],
+          "description": "Arguments after the module: a list, or options mapped to their values.",
+          "title": "Args"
+        },
+        "ready": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Line the service prints once it serves.",
+          "title": "Ready"
+        },
+        "startup_timeout": {
+          "default": 15.0,
+          "description": "Seconds the session waits for the readiness line.",
+          "title": "Startup Timeout",
+          "type": "number"
+        },
+        "stop_timeout": {
+          "default": 10.0,
+          "description": "Seconds each stop step waits.",
+          "title": "Stop Timeout",
+          "type": "number"
+        }
+      },
+      "required": [
+        "module"
+      ],
+      "title": "ServiceEntry",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a bundle ships, by group, each entry under the id a session names.",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The entry point's name; the manifest is left out if it differs.",
+      "title": "Name"
+    },
+    "schema_version": {
+      "default": 1,
+      "description": "The manifest format the file is written for, one of `MANIFEST_VERSIONS`.",
+      "enum": [
+        1
+      ],
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "devices": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedDevice"
+          }
+        ]
+      },
+      "default": {},
+      "description": "Device classes by id.",
+      "title": "Devices",
+      "type": "object"
+    },
+    "presenters": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedClass"
+          }
+        ]
+      },
+      "default": {},
+      "description": "Presenter classes by id.",
+      "title": "Presenters",
+      "type": "object"
+    },
+    "views": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedView"
+          }
+        ]
+      },
+      "default": {},
+      "description": "View classes by id.",
+      "title": "Views",
+      "type": "object"
+    },
+    "stacks": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedClass"
+          }
+        ]
+      },
+      "default": {},
+      "description": "Stack classes by id.",
+      "title": "Stacks",
+      "type": "object"
+    },
+    "providers": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedClass"
+          }
+        ]
+      },
+      "default": {},
+      "description": "Classes registering shared values, by id.",
+      "title": "Providers",
+      "type": "object"
+    },
+    "services": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ServiceEntry"
+      },
+      "default": {},
+      "description": "Services by id.",
+      "title": "Services",
+      "type": "object"
+    },
+    "hooks": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ListedClass"
+          }
+        ]
+      },
+      "default": {},
+      "description": "Hook provider classes by the short name a session file gives them.",
+      "title": "Hooks",
+      "type": "object"
+    }
+  },
+  "title": "PluginManifest",
+  "type": "object"
+}
