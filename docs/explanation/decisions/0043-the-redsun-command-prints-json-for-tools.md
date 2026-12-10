@@ -69,7 +69,9 @@ ships it; on `main` it may still change. Its schema sits in
 shape, and changes in place until that release ships. The first change to a
 shape after that adds a folder for the coming release, so a program reading
 several releases picks the newest folder not newer than the
-`redsun_version` it reads. The schemas of the session file and the plugin
+`redsun_version` it reads. A build that is not a release, such as
+`0.19.1.dev3`, reads the newest folder, since its reports may already have
+the coming release's shape. The schemas of the session file and the plugin
 manifest sit beside them, one per format version at
 `schemas/<kind>/<version>.schema.json`, such as
 `schemas/session-file/1.schema.json`; each follows the models while its
