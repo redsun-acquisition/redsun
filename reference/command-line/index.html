@@ -6865,10 +6865,20 @@ form from it and check an entry against it:</p>
 </span></code></pre></div>
 <p>Which constructor parameters become keys follows the rules of
 <a href="../../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model/"><abbr title="Architecture Decision Record. A numbered page recording one decision and the reasons for it.">ADR</abbr> 42</a>.
-A component the session couldn't build is <code>failed</code>, with a <code>reason</code>, and has
+In a device's schema, a key that is neither <code>required</code>, nor has a <code>default</code>,
+nor carries a note that its default cannot be written as <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr>, is one the
+entry gives itself or through <code>services</code>, and <code>redsun check</code> reports it
+missing when neither gives it. In a presenter's or view's schema, such a key
+is one the session may fill from a provider, so <code>redsun check</code> reports the
+component <code>undecided</code> when the file does not give it. The schema holds no
+rule between keys, such as a keyword given both directly and through
+<code>services</code>; <code>redsun check</code> reports those.</p>
+<p>A component the session couldn't build is <code>failed</code>, with a <code>reason</code>, and has
 no <code>schema</code> when its class couldn't be imported. A component's <code>notes</code> name
 each parameter its schema can't fully describe, with the reason: a parameter
-without an annotation, for example, becomes a key that takes any value.</p>
+without an annotation becomes a key that takes any value, and a parameter
+whose default cannot be written as <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> has no <code>default</code> in the schema and
+is not required.</p>
 <h3 id="check"><code>check</code><a class="headerlink" href="#check" title="Permanent link">&para;</a></h3>
 <p><code>redsun check FILE...</code> reports whether a session would build, without
 building it. It reads the files with the code a build reads them with,

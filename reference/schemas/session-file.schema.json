@@ -69,14 +69,6 @@
     },
     "ComponentEntry": {
       "additionalProperties": true,
-      "dependentRequired": {
-        "plugin_id": [
-          "plugin_name"
-        ],
-        "plugin_name": [
-          "plugin_id"
-        ]
-      },
       "description": "A component's entry: the plugin it comes from, and its constructor keywords.\n\nEvery key besides the plugin keys is a keyword for the component's\nconstructor, which checks them when the component is built.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -193,14 +185,6 @@
     },
     "DeviceEntry": {
       "additionalProperties": true,
-      "dependentRequired": {
-        "plugin_id": [
-          "plugin_name"
-        ],
-        "plugin_name": [
-          "plugin_id"
-        ]
-      },
       "description": "A device's entry, with the keys the container keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -322,14 +306,6 @@
     },
     "PresenterEntry": {
       "additionalProperties": true,
-      "dependentRequired": {
-        "plugin_id": [
-          "plugin_name"
-        ],
-        "plugin_name": [
-          "plugin_id"
-        ]
-      },
       "description": "A presenter's entry, with the key the session keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -430,14 +406,6 @@
     },
     "StackEntry": {
       "additionalProperties": true,
-      "dependentRequired": {
-        "plugin_id": [
-          "plugin_name"
-        ],
-        "plugin_name": [
-          "plugin_id"
-        ]
-      },
       "description": "A stack's entry: the plugin it comes from, and one mapping of keywords per role.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -547,14 +515,6 @@
     },
     "ViewEntry": {
       "additionalProperties": true,
-      "dependentRequired": {
-        "plugin_id": [
-          "plugin_name"
-        ],
-        "plugin_name": [
-          "plugin_id"
-        ]
-      },
       "description": "A view's entry, with the keys the session keeps from its constructor.",
       "patternProperties": {
         "^plugin_(?!(name|id)$)": false
@@ -664,12 +624,12 @@
   "description": "A session file, after its layers are merged.",
   "properties": {
     "schema_version": {
-      "default": 1.0,
+      "default": 1,
       "description": "The schema the file is written for, one of `SCHEMA_VERSIONS`.",
       "title": "Schema Version",
-      "type": "number",
+      "type": "integer",
       "enum": [
-        1.0
+        1
       ]
     },
     "frontend": {

@@ -243,13 +243,13 @@
       "title": "Name"
     },
     "schema_version": {
-      "default": 1.0,
+      "default": 1,
       "description": "The manifest format the file is written for, one of `MANIFEST_VERSIONS`.",
       "enum": [
-        1.0
+        1
       ],
       "title": "Schema Version",
-      "type": "number"
+      "type": "integer"
     },
     "devices": {
       "additionalProperties": {

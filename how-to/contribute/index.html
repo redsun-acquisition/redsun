@@ -6511,6 +6511,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#format-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Format versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#changelog-entries" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -7154,6 +7165,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Pull requests
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#format-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Format versions
       </span>
     </span>
   </a>
@@ -7813,6 +7835,17 @@ change a reviewer can see, with no headers:</p>
 </span></code></pre></div>
 <p>A change that existing code must follow says so in its bullet. Leave out tests,
 coverage and the checks you ran: CI reports them on the pull request.</p>
+<h3 id="format-versions">Format versions<a class="headerlink" href="#format-versions" title="Permanent link">&para;</a></h3>
+<p>The session file and the plugin manifest each name their format in
+<code>schema_version</code>, and the
+<a href="../../reference/session-file/#format-versions">session-file reference</a> says
+when that number goes up. Each released version keeps its files under
+<code>tests/formats/&lt;kind&gt;/&lt;version&gt;/</code>, such as <code>tests/formats/session-file/1/</code>,
+and <code>tests/test_formats.py</code> loads every one of them, so every later release
+must still read them. A change that makes one of them fail to load needs a
+new version, with its own folder, rather than an edit to the old files. A
+pull request that removes a key under the 0.x exception drops the key from
+those files.</p>
 <h3 id="changelog-entries">Changelog entries<a class="headerlink" href="#changelog-entries" title="Permanent link">&para;</a></h3>
 <p>Each change a user will notice gets a file in <code>changelog.d/</code>, named after the
 pull request and the kind of change, such as <code>412.fixed.md</code>. Open the pull

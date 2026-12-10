@@ -5203,6 +5203,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#format-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Format versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6439,6 +6450,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#format-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Format versions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6582,9 +6604,9 @@ write one, split it over several files and read a failure.</p>
 <tbody>
 <tr>
 <td><code>schema_version</code></td>
-<td>number</td>
-<td><code>1.0</code></td>
-<td>the format of the file; <code>1.0</code> is the only one</td>
+<td>whole number</td>
+<td><code>1</code></td>
+<td>the <a href="#format-versions">format</a> of the file; <code>1</code> is the only one</td>
 </tr>
 <tr>
 <td><code>session</code></td>
@@ -6709,7 +6731,7 @@ write one, split it over several files and read a failure.</p>
 </tbody>
 </table>
 <p>A file given to <code>Session.from_config</code> must set <code>session</code>.</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">session</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-lab</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">frontend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">qt</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nt">strict</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
@@ -7289,6 +7311,18 @@ order they run.</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">hooks</span><span class="p">:</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">configure_application</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">napari</span>
 </span></code></pre></div>
+<h2 id="format-versions">Format versions<a class="headerlink" href="#format-versions" title="Permanent link">&para;</a></h2>
+<p><code>schema_version</code> names the format a file is written in, as a whole number,
+and loading refuses a file written for a format this <code>redsun</code> does not read.
+A file that says <code>1.0</code> still loads, as <code>1</code>.</p>
+<p>The number goes up only when a file valid at one version becomes invalid at
+the next, or means something else there: a key removed or renamed, a type
+narrowed, a new required key, or a key whose meaning changes. A new optional
+key leaves the version as it is, because every file valid before stays valid
+and means the same.</p>
+<p>While <code>redsun</code> is 0.x, one exception holds: a key removed after a release
+that deprecated it leaves the version as it is. The release that removes the
+key refuses it by name and says what to write instead.</p>
 
 
 
