@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import entry_points
 from importlib.resources import as_file, files
-from typing import TYPE_CHECKING, Annotated, Final, Self
+from typing import TYPE_CHECKING, Annotated, Final, Self, TypeVar
 
 import yaml
 from pydantic import (
@@ -43,6 +43,8 @@ MANIFEST_VERSIONS: Final = (1,)
 OWN_PLUGIN: Final = "redsun"
 """The plugin holding what `redsun` itself ships, short hook names included."""
 
+T = TypeVar("T")
+
 
 def class_path(value: str) -> str:
     """Refuse text that does not name a class as `module:ClassName`."""
@@ -59,12 +61,15 @@ ClassPath = Annotated[
 """A class named as `module:ClassName`, imported only when a session uses it."""
 
 
-def whole_number(value: object) -> object:
-    """Read a float with no fractional part as the integer it equals."""
+def ensure_is_whole_integer(value: T) -> T | int:
+    """Turn a float with no fractional part into an `int`.
+
+    `1.0` comes back as `1`. Any other value, `1.5` included, comes back unchanged.
+    """
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-FormatVersion = Annotated[int, BeforeValidator(whole_number), Strict()]
+FormatVersion = Annotated[int, BeforeValidator(ensure_is_whole_integer), Strict()]
 """A format version: a whole number, also read when written as `1.0`."""
 
 
