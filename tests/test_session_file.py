@@ -82,6 +82,26 @@ def test_the_schema_refuses_a_misspelled_plugin_key(
             jsonschema.validate(document, session_file_schema())
 
 
+@pytest.mark.parametrize(
+    ("node", "valid"),
+    [
+        pytest.param("image", True, id="name"),
+        pytest.param({"row": ["image", "plot"]}, True, id="row"),
+        pytest.param({"column": ["image", {"tabs": ["plot"]}]}, True, id="column"),
+        pytest.param({"tabs": ["image"], "current": "image"}, True, id="tabs"),
+        pytest.param({"stack": ["image"]}, False, id="no-kind"),
+    ],
+)
+def test_the_schema_reads_each_kind_of_layout_node(node: object, valid: bool) -> None:
+    """Accept a view's name, a row, a column and tabs as a layout node in the schema, and refuse a node of no kind."""
+    document = {"session": "s", "layout": {"regions": {"center": node}}}
+    if valid:
+        jsonschema.validate(document, session_file_schema())
+    else:
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(document, session_file_schema())
+
+
 def test_the_manifest_schema_refuses_what_is_not_a_class_path() -> None:
     """Accept `module:ClassName` in the manifest schema, and refuse a dotted path."""
     schema = PluginManifest.model_json_schema()

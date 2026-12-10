@@ -32,6 +32,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from pydantic_core import PydanticCustomError
 
 from redsun.compute import Preset, Priority
@@ -552,7 +553,7 @@ NodeEntry: TypeAlias = Annotated[
     | Annotated[RowEntry, Tag("node:row")]
     | Annotated[ColumnEntry, Tag("node:column")]
     | Annotated[TabsEntry, Tag("node:tabs")]
-    | Annotated[Any, AfterValidator(unknown_node), Tag("node:unknown")],
+    | Annotated[SkipJsonSchema[Any], AfterValidator(unknown_node), Tag("node:unknown")],
     Discriminator(node_kind),
 ]
 """A view's name, or views arranged together, as a session file writes them."""
