@@ -769,9 +769,9 @@ class SessionFile(BaseModel, extra="forbid", use_attribute_docstrings=True):
     def supported_schema_version(cls, value: int) -> int:
         """Refuse a schema version this redsun does not read."""
         if value not in SCHEMA_VERSIONS:
-            known = ", ".join(str(version) for version in SCHEMA_VERSIONS)
+            known = " or ".join(str(version) for version in SCHEMA_VERSIONS)
             raise ValueError(
-                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"this redsun reads {known}, not {value}; "
                 f"upgrade redsun or write the file for {SCHEMA_VERSIONS[-1]}"
             )
         return value

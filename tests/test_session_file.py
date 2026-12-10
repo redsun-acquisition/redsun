@@ -195,6 +195,15 @@ def test_loading_refuses_a_version_it_does_not_read(given: object) -> None:
         validate_session([], {"session": "s", "schema_version": given})
 
 
+def test_loading_names_the_version_it_reads() -> None:
+    """Name the version this redsun reads when refusing another."""
+    with pytest.raises(
+        ConfigurationError,
+        match=re.escape("schema_version: this redsun reads 1, not 2"),
+    ):
+        validate_session([], {"session": "s", "schema_version": 2})
+
+
 def test_an_old_and_a_new_file_layered_together_load() -> None:
     """Load a file saying `1.0` under one saying `1`, since both name the same format."""
     loaded = validate_session(

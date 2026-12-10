@@ -293,7 +293,7 @@ def test_a_manifest_for_another_format_is_left_out(tmp_path: Path) -> None:
         [found] = survey()
 
     assert found.manifest is None
-    assert "schema_version 2 is not one this redsun reads (1)" in found.problem
+    assert "schema_version: this redsun reads 1, not 2" in found.problem
 
 
 @pytest.mark.parametrize(

@@ -244,9 +244,9 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
     def supported_schema_version(cls, value: int) -> int:
         """Refuse a manifest format this redsun does not read."""
         if value not in MANIFEST_VERSIONS:
-            known = ", ".join(str(version) for version in MANIFEST_VERSIONS)
+            known = " or ".join(str(version) for version in MANIFEST_VERSIONS)
             raise ValueError(
-                f"schema_version {value} is not one this redsun reads ({known}); "
+                f"this redsun reads {known}, not {value}; "
                 f"upgrade redsun or write the manifest for {MANIFEST_VERSIONS[-1]}"
             )
         return value
