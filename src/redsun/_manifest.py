@@ -70,7 +70,10 @@ def ensure_is_whole_integer(value: T) -> T | int:
 
 
 FormatVersion = Annotated[int, BeforeValidator(ensure_is_whole_integer), Strict()]
-"""A format version: a whole number, also read when written as `1.0`."""
+"""The type of `schema_version`: an `int`, which also accepts `1.0` as `1`.
+
+A string, a boolean or a float with a fractional part, such as `1.5`, is refused.
+"""
 
 
 def entry_mapping(value: object) -> object:
