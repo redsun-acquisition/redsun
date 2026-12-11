@@ -272,6 +272,68 @@ def test_plugins_lists_a_plugin_whose_distribution_cannot_be_read(
     assert "distribution" not in plugin
 
 
+def test_plugins_reports_each_registered_frontend(
+    mock_plugin: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """List each frontend registered under `redsun.frontends`, passed when it imports."""
+    assert main(["plugins"]) == 0
+    frontends = json.loads(capsys.readouterr().out)["frontends"]
+    assert {"name": "qt", "status": "passed"} in frontends
+
+
+def test_plugins_without_a_qt_binding_reports_qt_failed(
+    mock_plugin: None,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report `qt` failed with the import error when Qt cannot be imported, and still list the plugins."""
+    monkeypatch.setitem(sys.modules, "redsun.qt", None)
+
+    assert main(["plugins"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    [qt] = [f for f in report["frontends"] if f["name"] == "qt"]
+    assert qt["status"] == "failed" and qt["reason"].startswith("cannot be imported: ")
+    assert [p["plugin_name"] for p in report["plugins"]] == ["mock-bundle"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [AttributeError("no NoSuchSession"), RuntimeError("broken"), ValueError("QT_API")],
+    ids=lambda error: type(error).__name__,
+)
+def test_plugins_reports_a_frontend_that_fails_to_load_as_failed(
+    error: Exception, mock_plugin: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Report a frontend failed, and still exit 0, when loading it raises a missing name, a broken binding or a bad `QT_API`."""
+    entry_point = mock.Mock(spec=EntryPoint)
+    entry_point.load.side_effect = error
+
+    with mock.patch("redsun._reports.frontends", return_value={"broken": entry_point}):
+        assert main(["plugins"]) == 0
+
+    [broken] = json.loads(capsys.readouterr().out)["frontends"]
+    assert broken == {
+        "name": "broken",
+        "status": "failed",
+        "reason": f"cannot be imported: {error}",
+    }
+
+
+def test_plugins_keeps_what_a_frontend_prints_on_import_out_of_its_report(
+    mock_plugin: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Send what a frontend prints while it loads to standard error, so standard output stays the report."""
+    entry_point = mock.Mock(spec=EntryPoint)
+    entry_point.load.side_effect = lambda: print("a warning from the binding")
+
+    with mock.patch("redsun._reports.frontends", return_value={"noisy": entry_point}):
+        assert main(["plugins"]) == 0
+
+    printed = capsys.readouterr()
+    json.loads(printed.out)
+    assert "a warning from the binding" in printed.err
+
+
 def test_the_command_loads_without_a_qt_binding() -> None:
     """Import the command and print its help in a process where no Qt binding can be imported."""
     done = subprocess.run(

@@ -8,7 +8,7 @@ import os
 import stat
 import sys
 import threading
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, redirect_stdout, suppress
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
@@ -115,7 +115,7 @@ def parser() -> argparse.ArgumentParser:
     add_command(
         commands,
         "plugins",
-        "print the installed plugins and what each one offers, as JSON",
+        "print the installed plugins, what each one offers and the frontends, as JSON",
         plugins,
     )
     describing = add_command(
@@ -256,8 +256,9 @@ def print_report(report: Report) -> None:
 
 
 def plugins(arguments: CommandArguments) -> int:
-    """Print the installed plugins and what each one offers, and return 0."""
-    with quiet_logs():
+    """Print the installed plugins, what each one offers and the frontends, and return 0."""
+    # importing a frontend may print, and standard output carries only the report
+    with quiet_logs(), redirect_stdout(sys.stderr):
         report = plugins_report()
     print_report(report)
     return 0

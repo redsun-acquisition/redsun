@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from redsun import __version__
 
+from ._config import frontends
 from ._manifest import survey
 
 DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
@@ -18,7 +19,7 @@ Group = Literal[
 ]
 """A group of a plugin manifest."""
 
-GROUPS: Final = get_args(Group)
+GROUPS: Final[tuple[Group, ...]] = get_args(Group)
 """The groups, in the order a report lists them."""
 
 Status = Literal["passed", "failed", "undecided"]
@@ -147,11 +148,27 @@ class CheckReport(Report, frozen=True):
     """Each name in `layout`, `wiring`, `pairs` and the stacks."""
 
 
+class RegisteredFrontend(BaseModel, frozen=True, use_attribute_docstrings=True):
+    """A frontend registered under `redsun.frontends`, and whether it imports."""
+
+    name: str
+    """The name a session file gives as `frontend`."""
+
+    status: Literal["passed", "failed"]
+    """Whether its session class imports."""
+
+    reason: str | None = None
+    """Why it failed."""
+
+
 class PluginsReport(Report, frozen=True):
     """The installed plugins and what each one offers."""
 
     plugins: list[Plugin] = Field(default_factory=list)
     """The plugins whose manifest loaded, in the order they were found."""
+
+    frontends: list[RegisteredFrontend] = Field(default_factory=list)
+    """The registered frontends, by name."""
 
 
 class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
@@ -201,16 +218,16 @@ class DescribeReport(Report, frozen=True):
 
 
 def plugins_report() -> PluginsReport:
-    """Return the installed plugins, with a refusal for each manifest that was skipped."""
-    plugins = []
-    refusals = []
+    """Return the installed plugins and the registered frontends, with a refusal for each manifest that was skipped."""
+    plugins: list[Plugin] = []
+    refusals: list[Refusal] = []
     for found in survey():
         if found.manifest is None:
             refusals.append(
                 Refusal(kind="manifest", where=found.name, message=found.problem)
             )
             continue
-        entries = []
+        entries: list[Entry] = []
         for group in GROUPS:
             for plugin_id, listed in sorted(getattr(found.manifest, group).items()):
                 if group == "services":
@@ -234,7 +251,20 @@ def plugins_report() -> PluginsReport:
                 entries=entries,
             )
         )
-    return PluginsReport(refusals=refusals, plugins=plugins)
+    registered: list[RegisteredFrontend] = []
+    for name, entry_point in sorted(frontends().items()):
+        try:
+            entry_point.load()
+        # a QT_API qtpy does not know raises ValueError, a renamed class AttributeError
+        except (ImportError, AttributeError, RuntimeError, ValueError) as error:
+            registered.append(
+                RegisteredFrontend(
+                    name=name, status="failed", reason=f"cannot be imported: {error}"
+                )
+            )
+        else:
+            registered.append(RegisteredFrontend(name=name, status="passed"))
+    return PluginsReport(refusals=refusals, plugins=plugins, frontends=registered)
 
 
 def report_schemas() -> dict[str, dict[str, Any]]:
