@@ -398,6 +398,8 @@ def test_a_class_named_like_a_session_file_entry_keeps_its_own_definition(
     Draft202012Validator(schema).validate(
         {"presenters": {"p": {**clashing, "gain": 2.0}}}
     )
+    other = {"plugin_name": "nope", "plugin_id": "x", "anything": 1}
+    Draft202012Validator(schema).validate({"presenters": {"p": other}})
 
 
 def test_two_entries_naming_one_class_share_its_definition(mock_plugin: None) -> None:
