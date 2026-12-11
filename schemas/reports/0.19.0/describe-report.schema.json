@@ -4,6 +4,11 @@
     "Described": {
       "description": "One device, presenter or view of a manifest, and the keys its entry takes.",
       "properties": {
+        "plugin_name": {
+          "description": "The plugin listing it, as a session file names it.",
+          "title": "Plugin Name",
+          "type": "string"
+        },
         "group": {
           "description": "The group of the manifest it is listed under.",
           "enum": [
@@ -33,19 +38,18 @@
           "title": "Status",
           "type": "string"
         },
-        "schema": {
+        "definition": {
           "anyOf": [
             {
-              "additionalProperties": true,
-              "type": "object"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "The JSON Schema of the keys its session-file entry takes.\n\nAbsent when its class cannot be imported or its signature read.",
-          "title": "Schema"
+          "description": "The key, under the report's `$defs`, of the schema of the keys its class takes.\n\nAbsent when its class cannot be imported or its signature read.",
+          "title": "Definition"
         },
         "suggested_services": {
           "anyOf": [
@@ -94,6 +98,7 @@
         }
       },
       "required": [
+        "plugin_name",
         "group",
         "plugin_id",
         "class",
@@ -135,7 +140,7 @@
       "type": "object"
     }
   },
-  "description": "The keys each device, presenter and view of a plugin takes.",
+  "description": "The keys each installed device, presenter and view takes.",
   "properties": {
     "redsun_version": {
       "description": "The version of `redsun` that wrote the report.",
@@ -150,25 +155,26 @@
       "title": "Refusals",
       "type": "array"
     },
-    "plugin_name": {
-      "description": "The plugin described.",
-      "title": "Plugin Name",
-      "type": "string"
-    },
     "components": {
-      "description": "Its devices, presenters and views, in the order of the manifest's groups.",
+      "description": "The devices, presenters and views, plugin by plugin, in the order of the manifest's groups.",
       "items": {
         "$ref": "#/$defs/Described"
       },
       "title": "Components",
       "type": "array"
+    },
+    "schema": {
+      "additionalProperties": true,
+      "description": "The JSON Schema of a session file of this environment.\n\nAn entry whose plugin keys name a described class is held to that class's\ndefinition under `$defs`; any other entry is held only to the keys every\nentry of its section takes.",
+      "title": "Schema",
+      "type": "object"
     }
   },
   "required": [
     "redsun_version",
     "refusals",
-    "plugin_name",
-    "components"
+    "components",
+    "schema"
   ],
   "title": "DescribeReport",
   "type": "object"

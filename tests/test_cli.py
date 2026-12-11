@@ -11,21 +11,23 @@ import sys
 from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest import mock
 
 import pytest
+from jsonschema import Draft202012Validator
 from qtpy import API
 from qtpy.QtWidgets import QTabWidget
 
 from redsun import __version__
 from redsun._cli import main, styles
-from redsun._reports import CheckReport, Described, DescribeReport
+from redsun._reports import CheckReport
 from redsun.errors import BuildError, HookError, ShutdownError
 from redsun.examples import ExampleApp, example_config
 from redsun.examples._devices import Axis, Plans
 from redsun.qt import QtHook, QtSession
 from redsun.qt.styles import qlementine
+from redsun.session._factories import parameters_of
 from tests.sdk.helpers import kept_under
 
 if TYPE_CHECKING:
@@ -566,42 +568,61 @@ def test_run_reports_a_type_error_from_the_file_without_a_traceback(
     assert "already" in capsys.readouterr().err
 
 
-def test_describe_prints_the_report_as_json_and_exits_1_on_a_failure(
+def test_describe_prints_the_report_as_json_and_exits_0_with_a_failure(
     mock_plugin: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Print every component of the plugin as JSON, and exit with 1 when one failed."""
-    assert main(["describe", "mock-bundle"]) == 1
+    """Print every installed component as JSON, and exit with 0 when one failed."""
+    assert main(["describe"]) == 0
 
     report = json.loads(capsys.readouterr().out)
-    assert "mock-motor" in [c["plugin_id"] for c in report["components"]]
-    [described] = [c for c in report["components"] if c["plugin_id"] == "described"]
-    assert "scale" in described["notes"]
+    mine = {
+        c["plugin_id"]: c
+        for c in report["components"]
+        if c["plugin_name"] == "mock-bundle"
+    }
+    assert mine["mock-motor"]["status"] == "passed"
+    assert mine["described"]["status"] == "failed"
+    assert "scale" in mine["described"]["notes"]
 
 
-def test_describe_exits_0_when_its_components_pass_with_notes() -> None:
-    """Exit with 0 for a plugin whose components all pass, notes or not."""
-    noted = Described.model_validate(
-        {
-            "group": "presenters",
-            "plugin_id": "p",
-            "class": "m:P",
-            "status": "passed",
-            "notes": {"gain": "it has no annotation"},
-        }
-    )
-    report = DescribeReport(plugin_name="m", components=[noted])
-
-    with mock.patch("redsun._cli.describe_report", return_value=report):
-        assert main(["describe", "m"]) == 0
-
-
-def test_describe_of_a_plugin_without_components_exits_0(
+def test_describe_gives_no_record_for_a_plugin_without_components(
     a_plugin_with_services_only: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Describe nothing and exit with 0 for a plugin that lists no component."""
-    assert main(["describe", "services-only"]) == 0
+    """Give no record for a plugin that lists no component."""
+    assert main(["describe"]) == 0
 
-    assert json.loads(capsys.readouterr().out)["components"] == []
+    report = json.loads(capsys.readouterr().out)
+    assert "services-only" not in [c["plugin_name"] for c in report["components"]]
+
+
+def test_describe_s_schema_accepts_the_example_session_file(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Accept the example's session file against the schema `describe` prints."""
+    assert main(["describe"]) == 0
+
+    schema = json.loads(capsys.readouterr().out)["schema"]
+    Draft202012Validator(schema).validate(
+        {**ExampleApp.config, **example_config("qlementine")}
+    )
+
+
+def test_describe_keeps_what_a_plugin_prints_on_import_out_of_its_report(
+    mock_plugin: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Send what a plugin prints while its classes are read to standard error, so standard output stays the report."""
+    real = parameters_of
+
+    def noisy(*args: Any, **kwargs: Any) -> Any:
+        print("a warning from the plugin")
+        return real(*args, **kwargs)
+
+    with mock.patch("redsun._describe.parameters_of", side_effect=noisy):
+        assert main(["describe"]) == 0
+
+    printed = capsys.readouterr()
+    json.loads(printed.out)
+    assert "a warning from the plugin" in printed.err
 
 
 @pytest.mark.parametrize(
@@ -610,9 +631,9 @@ def test_describe_of_a_plugin_without_components_exits_0(
         ["check"],
         ["check", "s.yaml", "--json"],
         ["run", "s.yaml", "--mock"],
-        ["describe", "p", "id"],
+        ["describe", "p"],
     ],
-    ids=["no file", "json", "mock", "id"],
+    ids=["no file", "json", "mock", "plugin"],
 )
 def test_an_argument_the_command_does_not_take_exits_2(
     arguments: list[str], capsys: pytest.CaptureFixture[str]
@@ -646,7 +667,7 @@ def test_a_report_is_written_as_utf_8_whatever_the_console_encoding(
 
 @pytest.mark.parametrize(
     "arguments",
-    [["plugins"], ["describe", "mock-bundle"], ["check", "session.yaml"]],
+    [["plugins"], ["describe"], ["check", "session.yaml"]],
     ids=["plugins", "describe", "check"],
 )
 def test_a_report_is_all_its_command_prints_beside_a_plugin_that_fails_to_load(
@@ -698,7 +719,7 @@ def test_the_example_refuses_a_command_after_it(
     ("command", "said"),
     [
         ("plugins", "what each one offers"),
-        ("describe", "presenter and view of a plugin takes"),
+        ("describe", "presenter and view takes"),
         ("check", "without building it"),
         ("run", "with the frontend they name"),
     ],

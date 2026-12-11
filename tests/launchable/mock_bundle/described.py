@@ -155,3 +155,11 @@ class NotedPresenter:
 
     def __init__(self, name: str, *, gain, later: Later) -> None:  # type: ignore[no-untyped-def]
         self.name = name
+
+
+class Presenter:
+    """A presenter named like the session file's own presenter entries."""
+
+    def __init__(self, name: str, *, gain: float = 1.0) -> None:
+        self.name = name
+        self.gain = gain

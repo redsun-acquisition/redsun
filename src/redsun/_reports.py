@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal, get_args
+from typing import TYPE_CHECKING, Any, Final, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,6 +10,9 @@ from redsun import __version__
 
 from ._config import frontends
 from ._manifest import survey
+
+if TYPE_CHECKING:
+    from ._manifest import Found
 
 DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 """The JSON Schema dialect the schemas of the reports are written in."""
@@ -174,6 +177,9 @@ class PluginsReport(Report, frozen=True):
 class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     """One device, presenter or view of a manifest, and the keys its entry takes."""
 
+    plugin_name: str
+    """The plugin listing it, as a session file names it."""
+
     group: DescribedGroup
     """The group of the manifest it is listed under."""
 
@@ -186,8 +192,8 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
     status: Literal["passed", "failed"]
     """Whether the session can build it, as far as its constructor tells."""
 
-    json_schema: dict[str, Any] | None = Field(default=None, alias="schema")
-    """The JSON Schema of the keys its session-file entry takes.
+    definition: str | None = None
+    """The key, under the report's `$defs`, of the schema of the keys its class takes.
 
     Absent when its class cannot be imported or its signature read.
     """
@@ -208,13 +214,23 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
 
 
 class DescribeReport(Report, frozen=True):
-    """The keys each device, presenter and view of a plugin takes."""
-
-    plugin_name: str
-    """The plugin described."""
+    """The keys each installed device, presenter and view takes."""
 
     components: list[Described] = Field(default_factory=list)
-    """Its devices, presenters and views, in the order of the manifest's groups."""
+    """The devices, presenters and views, plugin by plugin, in the order of the manifest's groups."""
+
+    json_schema: dict[str, Any] = Field(alias="schema")
+    """The JSON Schema of a session file of this environment.
+
+    An entry whose plugin keys name a described class is held to that class's
+    definition under `$defs`; any other entry is held only to the keys every
+    entry of its section takes.
+    """
+
+
+def manifest_refusal(found: Found) -> Refusal:
+    """Return the refusal of a manifest `survey` skipped."""
+    return Refusal(kind="manifest", where=found.name, message=found.problem)
 
 
 def plugins_report() -> PluginsReport:
@@ -223,9 +239,7 @@ def plugins_report() -> PluginsReport:
     refusals: list[Refusal] = []
     for found in survey():
         if found.manifest is None:
-            refusals.append(
-                Refusal(kind="manifest", where=found.name, message=found.problem)
-            )
+            refusals.append(manifest_refusal(found))
             continue
         entries: list[Entry] = []
         for group in GROUPS:

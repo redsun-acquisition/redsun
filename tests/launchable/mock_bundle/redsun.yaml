@@ -25,6 +25,7 @@ presenters:
   rooted: mock_bundle.described:RootedPresenter
   unreadable: mock_bundle.described:UnreadablePresenter
   noted: mock_bundle.described:NotedPresenter
+  clashing: mock_bundle.described:Presenter
 
 views:
   mock-motor-view: mock_bundle.views:MockMotorView
