@@ -19,7 +19,7 @@ Group = Literal[
 ]
 """A group of a plugin manifest."""
 
-GROUPS: Final = get_args(Group)
+GROUPS: Final[tuple[Group, ...]] = get_args(Group)
 """The groups, in the order a report lists them."""
 
 Status = Literal["passed", "failed", "undecided"]
