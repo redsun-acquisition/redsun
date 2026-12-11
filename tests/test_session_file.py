@@ -269,14 +269,21 @@ def test_a_manifest_version_it_does_not_read_is_refused(given: object) -> None:
         PluginManifest.model_validate({"schema_version": given})
 
 
-def test_a_model_named_like_a_session_file_definition_keeps_both() -> None:
-    """Give a model named like the session file's own `ComponentEntry` a key of its own, and keep the session file's references on redsun's."""
+@pytest.mark.parametrize(
+    ("name", "document"),
+    [
+        ("ComponentEntry", {"services": {"ioc": {"plugin_nme": "x"}}}),
+        ("HookEntry", {"hooks": {"setup": {"plugin_nme": "x"}}}),
+    ],
+)
+def test_a_model_named_like_a_session_file_definition_keeps_both(
+    name: str, document: dict[str, Any]
+) -> None:
+    """Give a model named like one of the session file's own definitions a key of its own, and keep the session file's references on redsun's."""
     clashing = pydantic.create_model(
-        "ComponentEntry", __module__="mylab.devices", gain=(float, 1.0)
+        name, __module__="mylab.devices", gain=(float, 1.0)
     )
     schema, [key] = session_file_schema_with([clashing])
 
     assert schema["$defs"][key]["properties"]["gain"]["default"] == 1.0
-    assert not jsonschema.Draft202012Validator(schema).is_valid(
-        {"services": {"ioc": {"plugin_nme": "x"}}}
-    )
+    assert not jsonschema.Draft202012Validator(schema).is_valid(document)
