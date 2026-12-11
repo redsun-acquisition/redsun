@@ -15,6 +15,7 @@ devices:
   modelled: mock_bundle.described:ModelledDevice
   open: mock_bundle.described:OpenDevice
   mapped: mock_bundle.described:MappedDevice
+  twin: mock_bundle.twin:PrefixedDevice
 
 presenters:
   mock-motor: mock_bundle.presenters:MockMotorPresenter

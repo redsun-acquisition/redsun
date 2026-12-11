@@ -413,3 +413,24 @@ def test_two_entries_naming_one_class_share_its_definition(mock_plugin: None) ->
     assert not Draft202012Validator(report.json_schema).is_valid(
         {"devices": {"d": {**served, "gain": 1}}}
     )
+
+
+def test_two_classes_of_one_name_keep_a_definition_each(mock_plugin: None) -> None:
+    """Hold an entry to its own class when another module has a class of the same name and keys, which takes any keyword."""
+    report = describe_report()
+    schema = Draft202012Validator(report.json_schema)
+    extra = {"prefix": "X:", "extra": 2}
+
+    assert (
+        record_of(report, "twin").definition != record_of(report, "prefixed").definition
+    )
+    assert schema.is_valid(
+        {"devices": {"d": {"plugin_name": "mock-bundle", "plugin_id": "twin", **extra}}}
+    )
+    assert not schema.is_valid(
+        {
+            "devices": {
+                "d": {"plugin_name": "mock-bundle", "plugin_id": "prefixed", **extra}
+            }
+        }
+    )

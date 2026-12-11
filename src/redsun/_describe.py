@@ -63,7 +63,7 @@ def describe_report() -> DescribeReport:
     held: dict[str, list[dict[str, Any]]] = {group: [] for group in GROUPS}
     shaped: set[str] = set()
     for (record, _, parameters), key in zip(describable, keys, strict=True):
-        # entries naming one class share its definition
+        # entries naming one class get one key, which is shaped once
         if key not in shaped:
             entry_schema(definitions[key], record["group"], parameters)
             shaped.add(key)
@@ -157,6 +157,9 @@ def entry_model(cls: type, group: str, parameters: Parameters) -> type[BaseModel
         f"{cls.__name__}Entry",
         __base__=ENTRY_MODELS[group],
         __module__=cls.__module__,
+        # pydantic gives models with identical schemas one key, and the class's
+        # path keeps two classes of one name and the same keys apart
+        __doc__=f"{cls.__module__}:{cls.__qualname__}",
         **fields,
     )
     return model
