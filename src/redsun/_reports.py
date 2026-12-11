@@ -219,15 +219,15 @@ class DescribeReport(Report, frozen=True):
 
 def plugins_report() -> PluginsReport:
     """Return the installed plugins and the registered frontends, with a refusal for each manifest that was skipped."""
-    plugins = []
-    refusals = []
+    plugins: list[Plugin] = []
+    refusals: list[Refusal] = []
     for found in survey():
         if found.manifest is None:
             refusals.append(
                 Refusal(kind="manifest", where=found.name, message=found.problem)
             )
             continue
-        entries = []
+        entries: list[Entry] = []
         for group in GROUPS:
             for plugin_id, listed in sorted(getattr(found.manifest, group).items()):
                 if group == "services":
@@ -251,7 +251,7 @@ def plugins_report() -> PluginsReport:
                 entries=entries,
             )
         )
-    registered = []
+    registered: list[RegisteredFrontend] = []
     for name, entry_point in sorted(frontends().items()):
         try:
             entry_point.load()
