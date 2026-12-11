@@ -62,9 +62,17 @@ class MyMotor(Device):
 
 ```json
 {
-  "group": "devices", "plugin_id": "motor", "class": "mylab.devices:MyMotor",
-  "status": "passed",
-  "schema": {
+  "plugin_name": "mylab", "group": "devices", "plugin_id": "motor",
+  "class": "mylab.devices:MyMotor", "status": "passed", "definition": "MyMotorEntry"
+}
+```
+
+The record's `definition` names the class's schema under the `$defs` of the
+report's `schema`:
+
+```json
+{
+  "MyMotorEntry": {
     "properties": {
       "prefix": {"type": "string", "title": "Prefix"},
       "calibration": {"$ref": "#/$defs/Calibration"},
@@ -75,7 +83,7 @@ class MyMotor(Device):
 }
 ```
 
-The record shows `services` only for its `propertyNames`, which lets it map
+The definition shows `services` only for its `propertyNames`, which lets it map
 only the keywords the class takes, and leaves out the other properties every
 device entry takes, such as `service` and `autoconnect`. `prefix` is neither
 required nor given a default, because a service may give it, and one rule
