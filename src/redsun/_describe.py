@@ -124,7 +124,15 @@ def described(
         if cls is None:
             raise PluginError(f"{plugin_name!r} names no class for {plugin_id!r}")
         parameters = parameters_of(cls, HELD, device=group == "devices")
-    except (PluginError, TypeError) as error:
+    # importing a plugin's module runs its code: qtpy raises ValueError for a QT_API it does not know
+    except (
+        AttributeError,
+        ImportError,
+        PluginError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as error:
         return {**record, "status": "failed", "reason": str(error)}, None
     record["notes"] = parameters.notes or None
     try:

@@ -27,20 +27,31 @@ if TYPE_CHECKING:
 
 CONFIGS = Path(__file__).parent / "configs"
 
+MOCK_BUNDLE = Path(__file__).parent / "launchable" / "mock_bundle"
+
 
 @pytest.fixture
-def a_plugin_naming_a_missing_class(tmp_path: Path) -> Generator[None, None, None]:
-    """Present a plugin whose manifest lists a presenter class that does not exist."""
+def classes_that_cannot_be_imported(tmp_path: Path) -> Generator[None, None, None]:
+    """Present, beside `mock_bundle`, a plugin listing a presenter class that does not exist and one whose module raises at import."""
     (tmp_path / "redsun.yaml").write_text(
-        "presenters:\n  gone: mock_bundle.described:Gone\n"
+        "presenters:\n"
+        "  gone: mock_bundle.described:Gone\n"
+        "  raising: mock_bundle.raising:Raising\n"
     )
-    entry = mock.Mock(spec=EntryPoint)
-    entry.name = "gone-bundle"
-    entry.value = "redsun.yaml"
-    entry.dist = None
+    entries = []
+    for name in ("mock-bundle", "gone-bundle"):
+        entry = mock.Mock(spec=EntryPoint)
+        entry.name = name
+        entry.value = "redsun.yaml"
+        entry.dist = None
+        entries.append(entry)
+
+    def folder(package: str) -> Path:
+        return tmp_path if package == "gone_bundle" else MOCK_BUNDLE
+
     with (
-        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
-        mock.patch("redsun._manifest.files", side_effect=lambda _: tmp_path),
+        mock.patch("redsun._manifest.entry_points", return_value=entries),
+        mock.patch("redsun._manifest.files", side_effect=folder),
     ):
         yield
 
@@ -304,18 +315,26 @@ def test_a_skipped_manifest_is_a_refusal_of_describe(
     assert record_of(report, "mock-motor").status == "passed"
 
 
+@pytest.mark.parametrize(
+    ("plugin_id", "said"), [("gone", "Gone"), ("raising", "QT_API")]
+)
 def test_a_class_that_cannot_be_imported_fails(
-    a_plugin_naming_a_missing_class: None,
+    classes_that_cannot_be_imported: None, plugin_id: str, said: str
 ) -> None:
-    """Fail a component whose class does not import, with no definition, and leave its entries open."""
+    """Fail a component whose class is missing or whose module raises, with no definition and its entries open, and describe the plugin beside it."""
     report = describe_report()
-    [gone] = [c for c in report.components if c.plugin_name == "gone-bundle"]
+    [record] = [
+        c
+        for c in report.components
+        if c.plugin_name == "gone-bundle" and c.plugin_id == plugin_id
+    ]
 
-    assert gone.status == "failed"
-    assert gone.definition is None
-    assert gone.reason is not None and "Gone" in gone.reason
-    entry = {"plugin_name": "gone-bundle", "plugin_id": "gone", "anything": 1}
+    assert record.status == "failed"
+    assert record.definition is None
+    assert record.reason is not None and said in record.reason
+    entry = {"plugin_name": "gone-bundle", "plugin_id": plugin_id, "anything": 1}
     Draft202012Validator(report.json_schema).validate({"presenters": {"p": entry}})
+    assert record_of(report, "mock-motor").status == "passed"
 
 
 def test_a_device_record_gives_the_services_its_manifest_suggests(
