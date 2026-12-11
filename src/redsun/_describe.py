@@ -165,10 +165,8 @@ def entry_model(cls: type, group: str, parameters: Parameters) -> type[BaseModel
     return model
 
 
-def entry_schema(
-    schema: dict[str, Any], group: str, parameters: Parameters
-) -> dict[str, Any]:
-    """Shape the generated *schema* of an entry model as `redsun describe` prints it, and return it.
+def entry_schema(schema: dict[str, Any], group: str, parameters: Parameters) -> None:
+    """Shape the generated *schema* of an entry model as `redsun describe` prints it.
 
     A model-type key the session may fill is not required, and neither is a
     device keyword a service may fill, unless its type is a model, which a
@@ -195,7 +193,6 @@ def entry_schema(
         properties["services"]["propertyNames"] = mapped
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
-    return schema
 
 
 def unwritable_defaults(
