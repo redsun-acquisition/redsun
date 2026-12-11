@@ -116,8 +116,8 @@ exits with 0.
 device, presenter and view of every installed plugin, and one JSON Schema of
 a whole session file for this environment. It reads the constructors by
 importing the classes of every installed plugin, so run it in the
-environment the session runs in; those imports are most of the time it
-takes. Its report adds `components`, one record for each device, presenter
+environment the session runs in, and expect each installed plugin to add the
+time its import takes. Its report adds `components`, one record for each device, presenter
 and view, and `schema`. A record names its entry by `plugin_name` and
 `plugin_id`, and its `definition` names, under the schema's `$defs`, the
 schema of the keys its class takes. A program can draw a form from a
