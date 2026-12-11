@@ -138,6 +138,44 @@
       ],
       "title": "Refusal",
       "type": "object"
+    },
+    "RegisteredFrontend": {
+      "description": "A frontend registered under `redsun.frontends`, and whether it imports.",
+      "properties": {
+        "name": {
+          "description": "The name a session file gives as `frontend`.",
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "description": "Whether its session class imports.",
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why it failed.",
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "name",
+        "status"
+      ],
+      "title": "RegisteredFrontend",
+      "type": "object"
     }
   },
   "description": "The installed plugins and what each one offers.",
@@ -162,12 +200,21 @@
       },
       "title": "Plugins",
       "type": "array"
+    },
+    "frontends": {
+      "description": "The registered frontends, by name.",
+      "items": {
+        "$ref": "#/$defs/RegisteredFrontend"
+      },
+      "title": "Frontends",
+      "type": "array"
     }
   },
   "required": [
     "redsun_version",
     "refusals",
-    "plugins"
+    "plugins",
+    "frontends"
   ],
   "title": "PluginsReport",
   "type": "object"

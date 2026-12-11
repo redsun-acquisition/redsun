@@ -6811,7 +6811,8 @@ only if you are ready to follow those changes.</p>
 <p><code>redsun plugins</code> reports which plugins this environment has. Its report adds
 <code>plugins</code>, one object for each plugin whose
 <a href="../../explanation/glossary/#manifest">manifest</a> loaded, holding what the
-manifest lists:</p>
+manifest lists, and <code>frontends</code>, one object for each frontend a session file
+can name:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"redsun_version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.19.0"</span><span class="p">,</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"refusals"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
@@ -6825,8 +6826,9 @@ manifest lists:</p>
 </span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">        </span><span class="p">{</span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"services"</span><span class="p">,</span><span class="w"> </span><span class="nt">"plugin_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stage-ioc"</span><span class="p">,</span><span class="w"> </span><span class="nt">"module"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mylab.iocs.stage"</span><span class="p">}</span>
 </span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">      </span><span class="p">]</span>
 </span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="p">}</span>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="w">  </span><span class="p">],</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">  </span><span class="nt">"frontends"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qt"</span><span class="p">,</span><span class="w"> </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"passed"</span><span class="p">}]</span>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="p">}</span>
 </span></code></pre></div>
 <p><code>plugin_name</code> and each <code>plugin_id</code> are what a
 <a href="../../explanation/glossary/#session-file">session file</a> writes to name an
@@ -6835,6 +6837,10 @@ plugin's: <code>mylab-devices</code> is what you install, and <code>mylab</code>
 file names. A plugin whose manifest can't be read or is invalid is left out
 of <code>plugins</code> and listed among the <code>refusals</code>, with <code>manifest</code> as its <code>kind</code>,
 and the command still exits with 0.</p>
+<p>The command imports each frontend to find its <code>status</code>, <code>qt</code> included. A
+frontend whose packages are missing, such as <code>qt</code> with no Qt binding
+installed, is <code>failed</code>, with a <code>reason</code> saying why, and the command still
+exits with 0.</p>
 <h3 id="describe"><code>describe</code><a class="headerlink" href="#describe" title="Permanent link">&para;</a></h3>
 <p><code>redsun describe PLUGIN</code> reports the keys a session-file entry takes for each
 device, presenter and view of a plugin. It imports the plugin's classes and
