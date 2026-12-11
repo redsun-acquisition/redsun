@@ -15,6 +15,7 @@ devices:
   modelled: mock_bundle.described:ModelledDevice
   open: mock_bundle.described:OpenDevice
   mapped: mock_bundle.described:MappedDevice
+  twin: mock_bundle.twin:PrefixedDevice
 
 presenters:
   mock-motor: mock_bundle.presenters:MockMotorPresenter
@@ -25,6 +26,7 @@ presenters:
   rooted: mock_bundle.described:RootedPresenter
   unreadable: mock_bundle.described:UnreadablePresenter
   noted: mock_bundle.described:NotedPresenter
+  clashing: mock_bundle.described:Presenter
 
 views:
   mock-motor-view: mock_bundle.views:MockMotorView

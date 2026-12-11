@@ -64,7 +64,7 @@ print. Three of them print a [report](#reports), and `run` starts a session.
 | Command | What it does |
 | --- | --- |
 | `plugins` | prints the installed [plugins](../explanation/glossary.md#plugin) and what each one offers |
-| `describe PLUGIN` | prints the keys each device, presenter and view of a plugin takes |
+| `describe` | prints the keys each installed device, presenter and view takes |
 | `check FILE...` | prints whether the session the files describe would build, without building it |
 | `run FILE...` | runs the session the files describe, with the frontend they name |
 
@@ -112,53 +112,96 @@ exits with 0.
 
 ### `describe`
 
-`redsun describe PLUGIN` reports the keys a session-file entry takes for each
-device, presenter and view of a plugin. It imports the plugin's classes and
-reads their constructors, so run it in the environment the session runs in.
-Its report adds `plugin_name` and `components`, and each component holds the
-JSON Schema of the keys its entry takes, as `schema`, so a program can draw a
-form from it and check an entry against it:
+`redsun describe` reports the keys a session-file entry takes for each
+device, presenter and view of every installed plugin, and one JSON Schema of
+a whole session file for this environment. It reads the constructors by
+importing the classes of every installed plugin, so run it in the
+environment the session runs in, and expect each installed plugin to add the
+time its import takes. Its report adds `components`, one record for each device, presenter
+and view, and `schema`. A record names its entry by `plugin_name` and
+`plugin_id`, and its `definition` names, under the schema's `$defs`, the
+schema of the keys its class takes. A program can draw a form from a
+definition and check a whole file against `schema`. Shortened to the
+`views` section and one view, a report reads:
 
 ```json
 {
   "redsun_version": "0.19.0",
   "refusals": [],
-  "plugin_name": "mylab",
   "components": [
     {
-      "group": "presenters", "plugin_id": "controller",
-      "class": "mylab.controllers:MyController", "status": "passed",
-      "schema": {
-        "title": "MyControllerEntry", "type": "object", "additionalProperties": false,
+      "plugin_name": "mylab", "group": "views", "plugin_id": "panel",
+      "class": "mylab.views:MyView", "status": "passed", "definition": "MyViewEntry"
+    }
+  ],
+  "schema": {
+    "title": "SessionFile", "type": "object",
+    "properties": {
+      "views": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": {
+              "allOf": [
+                {"$ref": "#/$defs/ViewEntry"},
+                {
+                  "if": {
+                    "properties": {
+                      "plugin_name": {"const": "mylab"}, "plugin_id": {"const": "panel"}
+                    },
+                    "required": ["plugin_name", "plugin_id"]
+                  },
+                  "then": {"$ref": "#/$defs/MyViewEntry"}
+                }
+              ]
+            }
+          },
+          {"type": "null"}
+        ]
+      }
+    },
+    "$defs": {
+      "MyViewEntry": {
+        "title": "MyViewEntry", "type": "object", "additionalProperties": false,
         "properties": {
-          "plugin_name": {"const": "mylab"}, "plugin_id": {"const": "controller"},
-          "step": {"type": "number", "exclusiveMinimum": 0, "default": 1.0,
-                   "title": "Step", "unit": "um"}
+          "rows": {"type": "integer", "minimum": 1, "default": 4, "title": "Rows"}
         },
         "required": ["plugin_name", "plugin_id"]
       }
     }
-  ]
+  }
 }
 ```
 
+The keys outside the entries, such as `session` and `frontend`, come from
+the `redsun` of this environment. Every entry of `devices`, `presenters` and
+`views` is checked against the keys every entry of its section takes, and an
+entry whose `plugin_name` and `plugin_id` name a described class is also
+checked against that class's definition. An entry naming no installed class,
+or giving no plugin keys, stays open to any other key. Entries naming the
+same class share its definition.
+
 Which constructor parameters become keys follows the rules of
 [ADR 42](../explanation/decisions/0042-a-component-s-parameters-are-described-by-a-generated-pydantic-model.md).
-In a device's schema, a key that is neither `required`, nor has a `default`,
-nor carries a note that its default cannot be written as JSON, is one the
-entry gives itself or through `services`, and `redsun check` reports it
-missing when neither gives it. In a presenter's or view's schema, such a key
-is one the session may fill from a provider, so `redsun check` reports the
-component `undecided` when the file does not give it. The schema holds no
-rule between keys, such as a keyword given both directly and through
-`services`; `redsun check` reports those.
+In a device's definition, a key that is neither `required`, nor has a
+`default`, nor carries a note that its default cannot be written as JSON, is
+one the entry gives itself or through `services`, and `redsun check` reports
+it missing when neither gives it. In a presenter's or view's definition,
+such a key is one the session may fill from a provider, so `redsun check`
+reports the component `undecided` when the file does not give it. A
+definition holds no rule between keys, such as a keyword given both directly
+and through `services`; `redsun check` reports those.
 
 A component the session couldn't build is `failed`, with a `reason`, and has
-no `schema` when its class couldn't be imported. A component's `notes` name
-each parameter its schema can't fully describe, with the reason: a parameter
-without an annotation becomes a key that takes any value, and a parameter
-whose default cannot be written as JSON has no `default` in the schema and
-is not required.
+no `definition` when its class couldn't be imported or described. A
+component's `notes` name each parameter its definition can't fully describe,
+with the reason: a parameter without an annotation becomes a key that takes
+any value, and a parameter whose default cannot be written as JSON has no
+`default` in the definition and is not required. A plugin whose manifest
+can't be read or is invalid is listed among the `refusals`, and the other
+plugins are still described. `redsun check` gives the verdict on a whole
+session file, so `describe` exits with 0 whenever it prints its report,
+refusals and failed components included.
 
 ### `check`
 
@@ -285,8 +328,8 @@ start. Don't parse it; read the exit code instead.
 
 | Code | When |
 | --- | --- |
-| 0 | the help, the version or the plugins were printed, a description or a check found nothing that failed, the window of the example or of `run` was closed, or `run` stopped because its standard input closed |
-| 1 | a description or a check reported a refusal or something that failed, the example or `run` could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
+| 0 | the help, the version, the plugins or a description were printed, a check found nothing that failed, the window of the example or of `run` was closed, or `run` stopped because its standard input closed |
+| 1 | a check reported a refusal or something that failed, the example or `run` could not start, the files name no frontend, standard input is neither a pipe nor a socket with `--stop-on-stdin-close`, or a release raised while the session shut down |
 | 2 | an option, a style or a command `redsun` doesn't know, or a missing argument |
 
 A Ctrl+C that nobody requested through standard input ends the process as

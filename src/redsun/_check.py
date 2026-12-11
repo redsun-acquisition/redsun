@@ -18,7 +18,7 @@ from ._config import label
 from ._describe import ENTRY_MODELS, entry_model
 from ._hooks import distinct
 from ._manifest import survey
-from ._reports import CheckReport, Component, Lookup, Refusal
+from ._reports import CheckReport, Component, Lookup, Refusal, manifest_refusal
 from ._structural import unwrap, without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
@@ -42,11 +42,7 @@ ORDER: dict[Status, int] = {"passed": 0, "undecided": 1, "failed": 2}
 
 def check_report(files: Sequence[Source]) -> CheckReport:
     """Return what building *files* would find, found without building them."""
-    refusals = [
-        Refusal(kind="manifest", where=found.name, message=found.problem)
-        for found in survey()
-        if found.manifest is None
-    ]
+    refusals = [manifest_refusal(found) for found in survey() if found.manifest is None]
     where = ", ".join(label(source) for source in files)
     try:
         session = Session.from_config(list(files))

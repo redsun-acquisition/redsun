@@ -1,4 +1,4 @@
-"""Describe the keys a plugin's devices, presenters and views take."""
+"""Describe the keys each installed device, presenter and view takes."""
 
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ from pydantic.json_schema import PydanticJsonSchemaWarning
 
 from redsun.errors import PluginError
 
-from ._config import DeviceEntry, PresenterEntry, ViewEntry
+from ._config import DeviceEntry, PresenterEntry, ViewEntry, session_file_schema_with
 from ._manifest import ListedDevice, survey
 from ._reports import (
     Described,
     DescribedGroup,
     DescribeReport,
     Refusal,
+    manifest_refusal,
 )
 from .session._base import HELD
 from .session._declarations import SESSION_KEYWORDS
@@ -38,26 +39,63 @@ ENTRY_MODELS: Final[dict[str, type[BaseModel]]] = {
 """The session-file model of each group's entries, whose keys every entry takes."""
 
 
-def describe_report(plugin_name: str) -> DescribeReport:
-    """Return the keys each device, presenter and view of *plugin_name* takes."""
+def describe_report() -> DescribeReport:
+    """Return the keys each installed device, presenter and view takes, and the schema of a session file naming them."""
     # the classes are looked up in the plugins installed now, as a build does
     installed.cache_clear()
-    found = next((f for f in survey() if f.name == plugin_name), None)
-    if found is None or found.manifest is None:
-        message = (
-            found.problem
-            if found is not None
-            else f"no installed plugin is named {plugin_name!r}"
+    refusals: list[Refusal] = []
+    records: list[dict[str, Any]] = []
+    describable: list[tuple[dict[str, Any], type[BaseModel], Parameters]] = []
+    for found in survey():
+        if found.manifest is None:
+            refusals.append(manifest_refusal(found))
+            continue
+        for group, plugin_id, listed in listed_entries(found.manifest):
+            record, model = described(found.name, group, plugin_id, listed)
+            records.append(record)
+            if model is not None:
+                describable.append((record, *model))
+    # a default pydantic cannot write as JSON is left out of the schema
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PydanticJsonSchemaWarning)
+        schema, keys = session_file_schema_with([m for _, m, _ in describable])
+    definitions = schema["$defs"]
+    held: dict[str, list[dict[str, Any]]] = {group: [] for group in GROUPS}
+    shaped: set[str] = set()
+    for (record, _, parameters), key in zip(describable, keys, strict=True):
+        # entries naming one class get one key, which is shaped once
+        if key not in shaped:
+            entry_schema(definitions[key], record["group"], parameters)
+            shaped.add(key)
+        record["definition"] = key
+        record["notes"] = {
+            **parameters.notes,
+            **unwritable_defaults(parameters, definitions[key]),
+        } or None
+        held[record["group"]].append(
+            {
+                "if": {
+                    "properties": {
+                        "plugin_name": {"const": record["plugin_name"]},
+                        "plugin_id": {"const": record["plugin_id"]},
+                    },
+                    "required": ["plugin_name", "plugin_id"],
+                },
+                "then": {"$ref": f"#/$defs/{key}"},
+            }
         )
-        return DescribeReport(
-            plugin_name=plugin_name,
-            refusals=[Refusal(kind="manifest", where=plugin_name, message=message)],
-        )
-    components = [
-        described(plugin_name, group, entry_id, listed)
-        for group, entry_id, listed in listed_entries(found.manifest)
-    ]
-    return DescribeReport(plugin_name=plugin_name, components=components)
+    for group, items in held.items():
+        mapping = schema["properties"][group]["anyOf"][0]
+        mapping["additionalProperties"] = {
+            "allOf": [mapping["additionalProperties"], *items]
+        }
+    return DescribeReport.model_validate(
+        {
+            "refusals": refusals,
+            "components": [Described.model_validate(r) for r in records],
+            "schema": schema,
+        }
+    )
 
 
 def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass]]:
@@ -71,9 +109,10 @@ def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass
 
 def described(
     plugin_name: str, group: str, plugin_id: str, listed: ListedClass
-) -> Described:
-    """Return the description of one entry."""
+) -> tuple[dict[str, Any], tuple[type[BaseModel], Parameters] | None]:
+    """Return the record of one entry, and its model with the parameters it reads when its class can be described."""
     record: dict[str, Any] = {
+        "plugin_name": plugin_name,
         "group": group,
         "plugin_id": plugin_id,
         "class": listed.class_path,
@@ -85,36 +124,29 @@ def described(
         if cls is None:
             raise PluginError(f"{plugin_name!r} names no class for {plugin_id!r}")
         parameters = parameters_of(cls, HELD, device=group == "devices")
-    except (PluginError, TypeError) as error:
-        return Described.model_validate(
-            {**record, "status": "failed", "reason": str(error)}
-        )
+    # importing a plugin's module runs its code: qtpy raises ValueError for a QT_API it does not know
+    except (
+        AttributeError,
+        ImportError,
+        PluginError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as error:
+        return {**record, "status": "failed", "reason": str(error)}, None
     record["notes"] = parameters.notes or None
     try:
-        schema = entry_schema(
-            entry_model(cls, group, parameters),
-            group,
-            plugin_name,
-            plugin_id,
-            parameters,
-        )
+        model = entry_model(cls, group, parameters)
+        # alone first, so a class whose schema cannot be written fails by itself
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", PydanticJsonSchemaWarning)
+            model.model_json_schema()
     except (PydanticUserError, TypeError, ValueError) as error:
-        return Described.model_validate(
-            {**record, "status": "failed", "reason": str(error)}
-        )
-    record["notes"] = {
-        **parameters.notes,
-        **unwritable_defaults(parameters, schema),
-    } or None
+        return {**record, "status": "failed", "reason": str(error)}, None
     refused = parameters.refusal is not None
-    return Described.model_validate(
-        {
-            **record,
-            "status": "failed" if refused else "passed",
-            "schema": schema,
-            "reason": parameters.refusal,
-        }
-    )
+    record["status"] = "failed" if refused else "passed"
+    record["reason"] = parameters.refusal
+    return record, (model, parameters)
 
 
 def entry_model(cls: type, group: str, parameters: Parameters) -> type[BaseModel]:
@@ -122,34 +154,27 @@ def entry_model(cls: type, group: str, parameters: Parameters) -> type[BaseModel
     # mypy checks an unpacked dict against create_model's own keywords too
     fields: dict[str, Any] = dict(parameters.fields)
     model: type[BaseModel] = create_model(
-        f"{cls.__name__}Entry", __base__=ENTRY_MODELS[group], **fields
+        f"{cls.__name__}Entry",
+        __base__=ENTRY_MODELS[group],
+        __module__=cls.__module__,
+        # pydantic gives models with identical schemas one key, and the class's
+        # path keeps two classes of one name and the same keys apart
+        __doc__=f"{cls.__module__}:{cls.__qualname__}",
+        **fields,
     )
     return model
 
 
-def entry_schema(
-    model: type[BaseModel],
-    group: str,
-    plugin_name: str,
-    plugin_id: str,
-    parameters: Parameters,
-) -> dict[str, Any]:
-    """Return the JSON Schema of an entry *model* describes, as `redsun describe` prints it.
+def entry_schema(schema: dict[str, Any], group: str, parameters: Parameters) -> None:
+    """Shape the generated *schema* of an entry model as `redsun describe` prints it.
 
-    The plugin keys are fixed to this entry. A model-type key the session may
-    fill is not required, and neither is a device keyword a service may fill,
-    unless its type is a model, which a service's prefix cannot give.
-    `services` maps only keywords the class takes and the session does not
-    fill.
+    A model-type key the session may fill is not required, and neither is a
+    device keyword a service may fill, unless its type is a model, which a
+    service's prefix cannot give. `services` maps only keywords the class
+    takes and the session does not fill.
     """
-    # a default pydantic cannot write as JSON is left out of the schema
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", PydanticJsonSchemaWarning)
-        schema = model.model_json_schema()
     schema.pop("description", None)
     properties = schema.setdefault("properties", {})
-    properties["plugin_name"] = {"const": plugin_name}
-    properties["plugin_id"] = {"const": plugin_id}
     required = [
         key for key in schema.get("required", []) if key not in parameters.shareable
     ]
@@ -168,7 +193,6 @@ def entry_schema(
         properties["services"]["propertyNames"] = mapped
     schema["required"] = ["plugin_name", "plugin_id", *required]
     schema["additionalProperties"] = parameters.open
-    return schema
 
 
 def unwritable_defaults(

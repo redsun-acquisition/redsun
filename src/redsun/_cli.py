@@ -47,9 +47,6 @@ class CommandArguments(argparse.Namespace):
     files: list[Path]
     """The session files `check` and `run` merge, in the order given."""
 
-    plugin: str
-    """The plugin `describe` describes, as a session file names it."""
-
     log_level: str | None
     """The level `run` sets on the `redsun` logger, such as `DEBUG`; left as it is when `None`."""
 
@@ -118,14 +115,11 @@ def parser() -> argparse.ArgumentParser:
         "print the installed plugins, what each one offers and the frontends, as JSON",
         plugins,
     )
-    describing = add_command(
+    add_command(
         commands,
         "describe",
-        "print the keys each device, presenter and view of a plugin takes, as JSON",
+        "print the keys each installed device, presenter and view takes, as JSON",
         describe,
-    )
-    describing.add_argument(
-        "plugin", metavar="PLUGIN", help="the plugin, as a session file names it"
     )
     checking = add_command(
         commands,
@@ -265,12 +259,12 @@ def plugins(arguments: CommandArguments) -> int:
 
 
 def describe(arguments: CommandArguments) -> int:
-    """Print the keys each device, presenter and view of a plugin takes, and return 1 on a refusal or a failure."""
-    with quiet_logs():
-        report = describe_report(arguments.plugin)
+    """Print the keys each installed device, presenter and view takes, and return 0."""
+    # importing a plugin may print, and standard output carries only the report
+    with quiet_logs(), redirect_stdout(sys.stderr):
+        report = describe_report()
     print_report(report)
-    failed = any(c.status == "failed" for c in report.components)
-    return 1 if report.refusals or failed else 0
+    return 0
 
 
 def check(arguments: CommandArguments) -> int:
