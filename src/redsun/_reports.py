@@ -51,6 +51,21 @@ class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
     message: str
     """What is wrong, as `redsun` logs it."""
 
+    code: str | None = Field(
+        default=None,
+        examples=[
+            "plugin-not-found",
+            "frontend-unusable",
+            "schema-version-unsupported",
+            "keyword-missing",
+            "key-not-taken",
+        ],
+    )
+    """The cause, for a program that acts on it; absent when the refusal names none.
+
+    A reader treats a code it does not know as none.
+    """
+
 
 class Entry(BaseModel, frozen=True, use_attribute_docstrings=True):
     """One entry of a plugin manifest."""
@@ -123,6 +138,21 @@ class Component(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     reason: str | None = None
     """Why it failed, or why the check could not decide."""
+
+    code: str | None = Field(
+        default=None,
+        examples=[
+            "plugin-not-found",
+            "frontend-unusable",
+            "schema-version-unsupported",
+            "keyword-missing",
+            "key-not-taken",
+        ],
+    )
+    """The cause of a failure, for a program that acts on it; absent when the record names none.
+
+    A reader treats a code it does not know as none.
+    """
 
 
 class Lookup(BaseModel, frozen=True, use_attribute_docstrings=True):
@@ -230,7 +260,9 @@ class DescribeReport(Report, frozen=True):
 
 def manifest_refusal(found: Found) -> Refusal:
     """Return the refusal of a manifest `survey` skipped."""
-    return Refusal(kind="manifest", where=found.name, message=found.problem)
+    return Refusal(
+        kind="manifest", where=found.name, message=found.problem, code=found.code
+    )
 
 
 def plugins_report() -> PluginsReport:

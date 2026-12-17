@@ -81,11 +81,15 @@ def check_report(files: Sequence[Source]) -> CheckReport:
 
 
 def value_refusals(error: ConfigurationError) -> list[Refusal]:
-    """Return one `value` refusal for each line *error* lists."""
+    """Return one `value` refusal for each line *error* lists.
+
+    The refusal at `schema_version` carries the code `schema-version-unsupported`.
+    """
     refusals = []
     for line in error.problems:
         where, _, message = line.partition(": ")
-        refusals.append(Refusal(kind="value", where=where, message=message))
+        code = "schema-version-unsupported" if where == "schema_version" else None
+        refusals.append(Refusal(kind="value", where=where, message=message, code=code))
     return refusals
 
 
