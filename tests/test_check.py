@@ -251,7 +251,7 @@ def test_a_file_for_a_frontend_not_installed_stops_a_check(
     report = check_report([{"session": "s", "frontend": "qt"}])
 
     [refusal] = report.refusals
-    assert refusal.kind == "session"
+    assert (refusal.kind, refusal.code) == ("session", "frontend-unusable")
     assert "'pyqt'" in refusal.message
 
 
@@ -279,6 +279,45 @@ def test_a_version_this_redsun_does_not_read_carries_its_code(tmp_path: Path) ->
         ("manifest", "schema-version-unsupported"),
         ("value", "schema-version-unsupported"),
     }
+
+
+@pytest.mark.parametrize(
+    ("section", "name", "code"),
+    [
+        (
+            {"devices": {"d": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "d",
+            "plugin-not-found",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "absent"}}},
+            "d",
+            "plugin-not-found",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "prefixed"}}},
+            "d",
+            "keyword-missing",
+        ),
+        (
+            {"presenters": {"p": {**BUNDLE, "plugin_id": "labelled"}}},
+            "p",
+            "keyword-missing",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "mock-stage", "speed": 1}}},
+            "d",
+            "key-not-taken",
+        ),
+    ],
+    ids=["plugin", "plugin-id", "device-keyword", "presenter-keyword", "key"],
+)
+def test_a_failed_component_names_its_cause(
+    mock_plugin: None, section: dict[str, Any], name: str, code: str
+) -> None:
+    """Give a failed component the code of its cause."""
+    report = check_report([{"session": "s", **section}])
+    assert [c.code for c in report.components if c.name == name] == [code]
 
 
 def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:
@@ -377,6 +416,7 @@ def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> N
     assert records(report) == {"p": "failed", "q": "passed"}
     [refusal] = report.refusals
     assert (refusal.kind, refusal.where) == ("session", "presenters.p")
+    assert refusal.code == "keyword-missing"
     assert "'label' (str)" in refusal.message
 
 

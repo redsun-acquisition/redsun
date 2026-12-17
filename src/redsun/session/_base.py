@@ -2770,6 +2770,10 @@ def frontend_of(cls: type) -> str | None:
     return None if nearest is None else nearest[1]
 
 
+class UnusableFrontend(ImportError):
+    """Raised when the frontend a session file names is registered but cannot be imported."""
+
+
 def base_for(cls: type[Session], frontend: object) -> type[Session]:
     """Return the class a session naming *frontend* is built on.
 
@@ -2788,7 +2792,7 @@ def base_for(cls: type[Session], frontend: object) -> type[Session]:
     try:
         resolved: type[Session] = entry.load()
     except ImportError as e:
-        raise ImportError(
+        raise UnusableFrontend(
             f"the configuration names frontend {frontend!r}, which cannot be "
             f"imported: {e}. Install the packages it needs; the 'qt' frontend "
             "comes with the 'pyqt' and the 'pyside' extra."

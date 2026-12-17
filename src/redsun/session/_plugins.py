@@ -27,6 +27,10 @@ T = TypeVar("T")
 logger = logging.getLogger("redsun")
 
 
+class PluginNotFound(PluginError):
+    """Raised when an entry names a plugin that is not installed, or an id its manifest does not list."""
+
+
 def resolve(plugin_name: str | None, plugin_id: str | None, group: str) -> type | None:
     """Return the class a configuration entry names, or `None`.
 
@@ -125,7 +129,7 @@ def manifest(plugin_name: str) -> PluginManifest:
     found = installed()
     if plugin_name not in found:
         known = ", ".join(sorted(found)) or "none"
-        raise PluginError(
+        raise PluginNotFound(
             f"plugin {plugin_name!r} is not installed, or its manifest is invalid. "
             f"Installed: {known}"
         )
@@ -192,7 +196,7 @@ def listed_item(
     """
     if plugin_id not in items:
         known = ", ".join(sorted(items)) or "none"
-        raise PluginError(
+        raise PluginNotFound(
             f"plugin {plugin_name!r} declares no {group[:-1]} {plugin_id!r}. "
             f"Its {group}: {known}"
         )
