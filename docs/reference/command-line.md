@@ -300,11 +300,25 @@ A [report](../explanation/glossary.md#report) is the JSON object `plugins`,
 | Key | Holds |
 | --- | --- |
 | `redsun_version` | the version of `redsun` that wrote the report |
-| `refusals` | what the command refused, each with a `kind`, `where` it was found and a `message`; empty when nothing is |
+| `refusals` | what the command refused, each with a `kind`, `where` it was found, a `message` and, when its cause has one, a `code`; empty when nothing is |
 
 A refusal's `kind` is `manifest`, `value` or `session`. A later release may
 add kinds this page doesn't list, so have your program treat a kind it
 doesn't know like any other refusal.
+
+A refusal, and a `failed` record among the `components` of `check`, may
+carry a `code` naming its cause, so your program can act on the cause
+without reading the message. The schemas give a code as a plain string, not
+a fixed list, because a later release may add codes: have your program treat
+a code it doesn't know as no code at all. This release writes five:
+
+| Code | Carried by | Means |
+| --- | --- | --- |
+| `plugin-not-found` | a `failed` record of `check` | the plugin its entry names isn't installed, or the plugin's manifest lists no such id; a plugin that is installed but whose manifest was skipped gets no code, and the `manifest` refusal at its name says why |
+| `frontend-unusable` | a `session` refusal of `check` | the frontend the files name is registered but can't be imported, such as `qt` without the packages of the `pyqt` or `pyside` extra; a frontend nothing registers gets no code |
+| `schema-version-unsupported` | a `manifest` refusal, or the `value` refusal of `check` at `schema_version` | the manifest or the session file gives a whole number as `schema_version` that this `redsun` doesn't read; a `schema_version` that is no whole number, such as `"1"`, gets no code |
+| `keyword-missing` | a `failed` record of `check`, and the `session` refusal of a presenter or view whose missing key stops the build | the entry leaves out a key that nothing else gives |
+| `key-not-taken` | a `failed` record of `check` | the entry gives a key its class doesn't take |
 
 `redsun_version` names the release that wrote a report. A report's shape is
 fixed once a release ships it; on `main` it may still change.

@@ -193,7 +193,7 @@ def read_stacks(
         try:
             target = resolve(entry.plugin_name, entry.plugin_id, "stacks")
         except PluginError as e:
-            refuse_stack(cfg_key, entry, str(e), halves, frontend)
+            refuse_stack(cfg_key, entry, str(e), halves, frontend, type(e))
             continue
         if target is None:
             refuse_stack(
@@ -217,14 +217,16 @@ def refuse_stack(
     reason: str,
     halves: dict[str, Declaration],
     frontend: type[Frontend],
+    kind: type[PluginError] = PluginError,
 ) -> None:
     """Add refused declarations for a stack whose class is unknown.
 
     The stack's name stands for its presenter and `<name>_<role>` for each role
     the entry gives, so the build records the stack as not built and a link
     naming one of them is skipped like a link naming any component that failed.
+    Each refusal is a *kind*, the class of the error that refused the stack.
     """
-    error = PluginError(f"stack {name!r}: {reason}; its views are not declared either")
+    error = kind(f"stack {name!r}: {reason}; its views are not declared either")
     halves[name] = Declaration(
         object, name, Layer.PRESENTER, {}, refusal=error, frontend=frontend
     )

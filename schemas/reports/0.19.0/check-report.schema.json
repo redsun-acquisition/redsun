@@ -84,6 +84,24 @@
           "default": null,
           "description": "Why it failed, or why the check could not decide.",
           "title": "Reason"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cause of a failure, for a program that acts on it; absent when the record names none.\n\nA reader treats a code it does not know as none.",
+          "examples": [
+            "plugin-not-found",
+            "keyword-missing",
+            "key-not-taken"
+          ],
+          "title": "Code"
         }
       },
       "required": [
@@ -167,6 +185,24 @@
           "description": "What is wrong, as `redsun` logs it.",
           "title": "Message",
           "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The cause, for a program that acts on it; absent when the refusal names none.\n\nA reader treats a code it does not know as none.",
+          "examples": [
+            "frontend-unusable",
+            "schema-version-unsupported",
+            "keyword-missing"
+          ],
+          "title": "Code"
         }
       },
       "required": [

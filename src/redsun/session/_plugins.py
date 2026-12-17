@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from redsun.errors import HookError, PluginError
 
-from .._manifest import OWN_PLUGIN, discover, import_class
+from .._manifest import OWN_PLUGIN, discover, import_class, registered
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -25,6 +25,10 @@ __all__ = [
 T = TypeVar("T")
 
 logger = logging.getLogger("redsun")
+
+
+class PluginNotFound(PluginError):
+    """Raised when an entry names a plugin no distribution registers, or an id its manifest does not list."""
 
 
 def resolve(plugin_name: str | None, plugin_id: str | None, group: str) -> type | None:
@@ -125,7 +129,9 @@ def manifest(plugin_name: str) -> PluginManifest:
     found = installed()
     if plugin_name not in found:
         known = ", ".join(sorted(found)) or "none"
-        raise PluginError(
+        # a registered plugin whose manifest was skipped is installed, so not missing
+        error = PluginError if registered(plugin_name) else PluginNotFound
+        raise error(
             f"plugin {plugin_name!r} is not installed, or its manifest is invalid. "
             f"Installed: {known}"
         )
@@ -192,7 +198,7 @@ def listed_item(
     """
     if plugin_id not in items:
         known = ", ".join(sorted(items)) or "none"
-        raise PluginError(
+        raise PluginNotFound(
             f"plugin {plugin_name!r} declares no {group[:-1]} {plugin_id!r}. "
             f"Its {group}: {known}"
         )
