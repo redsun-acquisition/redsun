@@ -54,11 +54,9 @@ class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
     code: str | None = Field(
         default=None,
         examples=[
-            "plugin-not-found",
             "frontend-unusable",
             "schema-version-unsupported",
             "keyword-missing",
-            "key-not-taken",
         ],
     )
     """The cause, for a program that acts on it; absent when the refusal names none.
@@ -141,13 +139,7 @@ class Component(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     code: str | None = Field(
         default=None,
-        examples=[
-            "plugin-not-found",
-            "frontend-unusable",
-            "schema-version-unsupported",
-            "keyword-missing",
-            "key-not-taken",
-        ],
+        examples=["plugin-not-found", "keyword-missing", "key-not-taken"],
     )
     """The cause of a failure, for a program that acts on it; absent when the record names none.
 

@@ -93,12 +93,15 @@ def check_report(files: Sequence[Source]) -> CheckReport:
 def value_refusals(error: ConfigurationError) -> list[Refusal]:
     """Return one `value` refusal for each line *error* lists.
 
-    The refusal at `schema_version` carries the code `schema-version-unsupported`.
+    The refusal of a `schema_version` that is a whole number this redsun does
+    not read carries the code `schema-version-unsupported`.
     """
     refusals = []
     for line in error.problems:
         where, _, message = line.partition(": ")
-        code = "schema-version-unsupported" if where == "schema_version" else None
+        # the version check's message; a version that is no whole number fails its type
+        unread = where == "schema_version" and message.startswith("this redsun reads")
+        code = "schema-version-unsupported" if unread else None
         refusals.append(Refusal(kind="value", where=where, message=message, code=code))
     return refusals
 
@@ -133,7 +136,7 @@ def component(
 
 
 def failure_code(failure: BaseException | None) -> str | None:
-    """Return the code of a component *failure*: `plugin-not-found` for a plugin or id not installed, else `None`."""
+    """Return the code of a component *failure*: `plugin-not-found` for a plugin not installed, or an id its manifest does not list; else `None`."""
     return "plugin-not-found" if isinstance(failure, PluginNotFound) else None
 
 
@@ -246,10 +249,10 @@ def constructor_findings(
     so it is `failed` with a `session` refusal; one missing a key the session
     fills only if something provides its model type, or one a provider of
     the session shares, is `undecided`. A missing key carries the code
-    `keyword-missing`, on the component and on its `session` refusal. Values are checked as the file can
-    write them, so `"5"` is no number although `pydantic` would convert it. A
-    component the build's reading already refused, or whose class cannot be
-    described, is left out.
+    `keyword-missing`, on the component and on its `session` refusal. Values
+    are checked as the file can write them, so `"5"` is no number although
+    `pydantic` would convert it. A component the build's reading already
+    refused, or whose class cannot be described, is left out.
     """
     refusals: list[Refusal] = []
     decided: dict[str, tuple[Status, str, str | None]] = {}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from contextlib import contextmanager
 from importlib.metadata import EntryPoint
 from typing import TYPE_CHECKING, Any
 from unittest import mock
@@ -26,12 +27,21 @@ BUNDLE = {"plugin_name": "mock-bundle"}
 @pytest.fixture
 def an_old_plugin(tmp_path: Path) -> Generator[None, None, None]:
     """Install only the plugin `old-bundle`, whose manifest is written for `schema_version` 2."""
-    (tmp_path / "redsun.yaml").write_text("schema_version: 2\n")
+    with installed_alone(tmp_path, "old-bundle", "schema_version: 2\n"):
+        yield
+
+
+@contextmanager
+def installed_alone(
+    folder: Path, name: str, manifest: str
+) -> Generator[None, None, None]:
+    """Install *name* as the only plugin, with *manifest* written in *folder*."""
+    (folder / "redsun.yaml").write_text(manifest)
     entry = mock.Mock(spec=EntryPoint)
-    entry.name, entry.value, entry.dist = "old-bundle", "redsun.yaml", None
+    entry.name, entry.value, entry.dist = name, "redsun.yaml", None
     with (
         mock.patch("redsun._manifest.entry_points", return_value=[entry]),
-        mock.patch("redsun._manifest.files", return_value=tmp_path),
+        mock.patch("redsun._manifest.files", return_value=folder),
     ):
         yield
 
@@ -169,10 +179,12 @@ def test_a_check_report_holds_four_keys(mock_plugin: None) -> None:
 def test_what_stops_a_check(
     mock_plugin: None, config: dict[str, Any], kind: str
 ) -> None:
-    """Report one refusal and no records for a file that cannot be read at all."""
+    """Report one refusal, with no code, and no records for a file that cannot be read at all."""
     report = check_report([config])
 
-    assert [refusal.kind for refusal in report.refusals] == [kind]
+    assert [(refusal.kind, refusal.code) for refusal in report.refusals] == [
+        (kind, None)
+    ]
     assert report.components == []
     assert report.lookups == []
 
@@ -288,6 +300,37 @@ def test_a_version_this_redsun_does_not_read_carries_its_code(
         ("manifest", "schema-version-unsupported"),
         ("value", "schema-version-unsupported"),
     }
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [('"1"', "1"), ("1.5", 1.5), ("true", True)],
+    ids=["string", "fraction", "boolean"],
+)
+def test_a_version_that_is_no_whole_number_carries_no_code(
+    tmp_path: Path, written: str, value: object
+) -> None:
+    """Give no code to the refusal of a `schema_version` that is no whole number, in a manifest or a session file."""
+    with installed_alone(tmp_path, "odd-bundle", f"schema_version: {written}\n"):
+        report = check_report([{"session": "s", "schema_version": value}])
+
+    assert {(r.kind, r.code) for r in report.refusals} == {
+        ("manifest", None),
+        ("value", None),
+    }
+
+
+def test_a_listed_class_that_cannot_be_imported_carries_no_code(tmp_path: Path) -> None:
+    """Give no code to a component whose plugin lists a class that cannot be imported."""
+    entry = {"plugin_name": "odd-bundle", "plugin_id": "broken"}
+    with installed_alone(
+        tmp_path, "odd-bundle", "devices:\n  broken: nowhere_at_all:Thing\n"
+    ):
+        report = check_report([{"session": "s", "devices": {"d": entry}}])
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert (device.status, device.code) == ("failed", None)
+    assert device.reason is not None and device.reason.startswith("cannot import")
 
 
 @pytest.mark.parametrize(

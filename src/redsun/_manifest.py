@@ -339,7 +339,8 @@ def read_manifest(
     """Return the manifest the entry point *name* gives as *value*, or why it is skipped.
 
     The third item is the code of the skip: `schema-version-unsupported` when
-    the manifest's `schema_version` is refused, `None` otherwise.
+    the manifest's `schema_version` is a whole number this redsun does not
+    read, `None` otherwise.
     """
     try:
         resource = files(name.replace("-", "_")) / value
@@ -349,7 +350,11 @@ def read_manifest(
         return None, f"manifest {value} could not be read and was skipped: {e}", None
     except ValidationError as e:
         lines = "\n".join(f"  {line}" for line in problem_lines(e))
-        versioned = any(p["loc"] == ("schema_version",) for p in e.errors())
+        # a version that is no whole number fails its type, not the version check
+        versioned = any(
+            p["loc"] == ("schema_version",) and p["type"] == "value_error"
+            for p in e.errors()
+        )
         return (
             None,
             f"manifest {path} is invalid and was skipped:\n{lines}",
