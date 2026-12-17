@@ -32,7 +32,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import SkipJsonSchema, models_json_schema
 from pydantic_core import PydanticCustomError
 
 from redsun.compute import Preset, Priority
@@ -783,6 +783,52 @@ class SessionFile(BaseModel, extra="forbid", use_attribute_docstrings=True):
         return value
 
 
+def session_file_schema_with(
+    models: Sequence[type[BaseModel]],
+) -> tuple[dict[str, Any], list[str]]:
+    """Return the JSON schema of a session file with *models* among its `$defs`, and the key of each.
+
+    The schema is the one `session_file_schema` returns. `pydantic` generates
+    the session file and *models* together, so a model named like one of the
+    session file's own definitions gets a key of its own.
+    """
+    generated: list[type[BaseModel]] = [SessionFile, ComponentEntry, HookGroup, *models]
+    references, top = models_json_schema(
+        [(model, "validation") for model in generated], by_alias=True
+    )
+    file_key, component_key, group_key, *keys = (
+        references[model, "validation"]["$ref"].removeprefix("#/$defs/")
+        for model in generated
+    )
+    defs = top["$defs"]
+    file = defs.pop(file_key)
+    schema = {"$defs": defs, **file}
+    properties = schema["properties"]
+    del properties["transport"]
+    properties["schema_version"]["enum"] = list(SCHEMA_VERSIONS)
+    properties["services"] = {
+        "type": "object",
+        "properties": {TRANSPORT_KEY: {"enum": sorted(TRANSPORTS)}},
+        "additionalProperties": {"$ref": f"#/$defs/{component_key}"},
+    }
+    groups = defs.pop(group_key)
+    for filled_in in ("moments", "positions"):
+        del groups["properties"][filled_in]
+        groups["required"].remove(filled_in)
+    groups["title"] = "HookEntry"
+    # the entry model of a plugin class named Hook is keyed HookEntry too
+    hook_key = group_key if "HookEntry" in defs else "HookEntry"
+    defs[hook_key] = groups
+    entry = {"anyOf": [{"type": "string"}, {"$ref": f"#/$defs/{hook_key}"}]}
+    properties["hooks"] = {
+        "type": "object",
+        "additionalProperties": {"anyOf": [entry, {"type": "array", "items": entry}]},
+    }
+    for section in (*EMPTY_AS_MAPPING, "hooks", "pairs"):
+        properties[section] = {"anyOf": [properties[section], {"type": "null"}]}
+    return schema, keys
+
+
 def session_file_schema() -> dict[str, Any]:
     """Return the JSON schema of a session file as written, not as `SessionFile` holds it.
 
@@ -790,29 +836,7 @@ def session_file_schema() -> dict[str, Any]:
     groups hook entries into a list; a file keeps both where it wrote them,
     and may leave a section empty.
     """
-    schema = SessionFile.model_json_schema(by_alias=True)
-    properties = schema["properties"]
-    del properties["transport"]
-    properties["schema_version"]["enum"] = list(SCHEMA_VERSIONS)
-    properties["services"] = {
-        "type": "object",
-        "properties": {TRANSPORT_KEY: {"enum": sorted(TRANSPORTS)}},
-        "additionalProperties": {"$ref": "#/$defs/ComponentEntry"},
-    }
-    groups = schema["$defs"].pop("HookGroup")
-    for filled_in in ("moments", "positions"):
-        del groups["properties"][filled_in]
-        groups["required"].remove(filled_in)
-    groups["title"] = "HookEntry"
-    schema["$defs"]["HookEntry"] = groups
-    entry = {"anyOf": [{"type": "string"}, {"$ref": "#/$defs/HookEntry"}]}
-    properties["hooks"] = {
-        "type": "object",
-        "additionalProperties": {"anyOf": [entry, {"type": "array", "items": entry}]},
-    }
-    for section in (*EMPTY_AS_MAPPING, "hooks", "pairs"):
-        properties[section] = {"anyOf": [properties[section], {"type": "null"}]}
-    return schema
+    return session_file_schema_with(())[0]
 
 
 def refusal(loc: tuple[str, ...], message: str) -> InitErrorDetails:

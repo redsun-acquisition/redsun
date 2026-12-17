@@ -22,15 +22,16 @@ wins when it gives the key, and otherwise the session looks the parameter's
 type up in what it holds. A device is given nothing by type, because the
 build passes it the keys of its entry, its services' prefixes and its
 `path_provider`, by that name. And which types a session holds depends on
-its providers, which a description of one plugin can't see.
+its providers, which a description made without a session file can't see.
 
 ## Decision
 
 `redsun describe` sorts each constructor parameter, then generates one
 `pydantic` model per entry with `create_model`, based on the session file's
 own model of that group's entries (`DeviceEntry`, `PresenterEntry`,
-`ViewEntry`). The model's schema is what the command prints, and
-`redsun check` validates an entry's values with the same model.
+`ViewEntry`). The model's schema, shaped as the rest of this section says,
+is the class's definition in what the command prints, and `redsun check`
+validates an entry's values with the same model.
 
 A presenter's or view's parameter is sorted by its type:
 
@@ -62,9 +63,17 @@ class MyMotor(Device):
 
 ```json
 {
-  "group": "devices", "plugin_id": "motor", "class": "mylab.devices:MyMotor",
-  "status": "passed",
-  "schema": {
+  "plugin_name": "mylab", "group": "devices", "plugin_id": "motor",
+  "class": "mylab.devices:MyMotor", "status": "passed", "definition": "MyMotorEntry"
+}
+```
+
+The record's `definition` names the class's schema under the `$defs` of the
+report's `schema`:
+
+```json
+{
+  "MyMotorEntry": {
     "properties": {
       "prefix": {"type": "string", "title": "Prefix"},
       "calibration": {"$ref": "#/$defs/Calibration"},
@@ -75,7 +84,7 @@ class MyMotor(Device):
 }
 ```
 
-The record shows `services` only for its `propertyNames`, which lets it map
+The definition shows `services` only for its `propertyNames`, which lets it map
 only the keywords the class takes, and leaves out the other properties every
 device entry takes, such as `service` and `autoconnect`. `prefix` is neither
 required nor given a default, because a service may give it, and one rule

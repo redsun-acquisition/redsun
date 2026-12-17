@@ -10,7 +10,12 @@ import pydantic
 import pytest
 
 from redsun import ConfigurationError
-from redsun._config import load, session_file_schema, validate_session
+from redsun._config import (
+    load,
+    session_file_schema,
+    session_file_schema_with,
+    validate_session,
+)
 from redsun._manifest import PluginManifest
 
 ENTRY = {"plugin_name": "redsun", "plugin_id": "positioner"}
@@ -262,3 +267,23 @@ def test_a_manifest_version_it_does_not_read_is_refused(given: object) -> None:
     """Refuse a manifest `schema_version` that is a fraction, a string, a boolean or a format this redsun does not read."""
     with pytest.raises(pydantic.ValidationError, match="schema_version"):
         PluginManifest.model_validate({"schema_version": given})
+
+
+@pytest.mark.parametrize(
+    ("name", "document"),
+    [
+        ("ComponentEntry", {"services": {"ioc": {"plugin_nme": "x"}}}),
+        ("HookEntry", {"hooks": {"setup": {"plugin_nme": "x"}}}),
+    ],
+)
+def test_a_model_named_like_a_session_file_definition_keeps_both(
+    name: str, document: dict[str, Any]
+) -> None:
+    """Give a model named like one of the session file's own definitions a key of its own, and keep the session file's references on redsun's."""
+    clashing = pydantic.create_model(
+        name, __module__="mylab.devices", gain=(float, 1.0)
+    )
+    schema, [key] = session_file_schema_with([clashing])
+
+    assert schema["$defs"][key]["properties"]["gain"]["default"] == 1.0
+    assert not jsonschema.Draft202012Validator(schema).is_valid(document)

@@ -47,7 +47,6 @@ type-checked:
 ```python
 class CommandArguments(argparse.Namespace):
     files: list[Path]
-    plugin: str
     handler: Callable[[CommandArguments], int]
     ...
 
@@ -80,14 +79,15 @@ functions that build the reports stay private, and each command is a thin
 wrapper over one.
 
 The top level keeps `--version` and `--example [STYLE]` as 0.18 released
-them. `run` loses `--mock` and `--strict`, and `describe` takes a plugin
-without an id, since a tool picks the entry it needs from the report:
+them. `run` loses `--mock` and `--strict`, and `describe` takes no argument:
+it describes every installed plugin, and a tool picks the entries it needs
+from the report:
 
 ```bash
 # after
 redsun --example napari
 redsun check lab.yaml
-redsun describe mylab
+redsun describe
 redsun run lab.yaml
 ```
 
