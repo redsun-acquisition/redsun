@@ -309,8 +309,26 @@ def test_a_version_this_redsun_does_not_read_carries_its_code(tmp_path: Path) ->
             "d",
             "key-not-taken",
         ),
+        (
+            {"services": {"s": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "s",
+            "plugin-not-found",
+        ),
+        (
+            {"providers": {"v": {**BUNDLE, "plugin_id": "absent"}}},
+            "v",
+            "plugin-not-found",
+        ),
     ],
-    ids=["plugin", "plugin-id", "device-keyword", "presenter-keyword", "key"],
+    ids=[
+        "plugin",
+        "plugin-id",
+        "device-keyword",
+        "presenter-keyword",
+        "key",
+        "service",
+        "provider",
+    ],
 )
 def test_a_failed_component_names_its_cause(
     mock_plugin: None, section: dict[str, Any], name: str, code: str
