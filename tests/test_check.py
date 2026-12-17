@@ -14,12 +14,26 @@ import pytest
 from redsun._check import check_report
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from redsun._reports import CheckReport
 
 BUNDLE = {"plugin_name": "mock-bundle"}
 """The plugin every entry below names, as `mock_plugin` installs it."""
+
+
+@pytest.fixture
+def an_old_plugin(tmp_path: Path) -> Generator[None, None, None]:
+    """Install only the plugin `old-bundle`, whose manifest is written for `schema_version` 2."""
+    (tmp_path / "redsun.yaml").write_text("schema_version: 2\n")
+    entry = mock.Mock(spec=EntryPoint)
+    entry.name, entry.value, entry.dist = "old-bundle", "redsun.yaml", None
+    with (
+        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
+        mock.patch("redsun._manifest.files", return_value=tmp_path),
+    ):
+        yield
 
 
 def records(report: CheckReport) -> dict[str, str]:
@@ -264,16 +278,11 @@ def test_a_skipped_manifest_is_a_refusal_of_the_check(
     assert [(p.kind, p.where) for p in report.refusals] == [("manifest", "bad-bundle")]
 
 
-def test_a_version_this_redsun_does_not_read_carries_its_code(tmp_path: Path) -> None:
+def test_a_version_this_redsun_does_not_read_carries_its_code(
+    an_old_plugin: None,
+) -> None:
     """Give the refusal of a session file or a manifest of another format the code `schema-version-unsupported`."""
-    (tmp_path / "redsun.yaml").write_text("schema_version: 2\n")
-    entry = mock.Mock(spec=EntryPoint)
-    entry.name, entry.value, entry.dist = "old-bundle", "redsun.yaml", None
-    with (
-        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
-        mock.patch("redsun._manifest.files", return_value=tmp_path),
-    ):
-        report = check_report([{"session": "s", "schema_version": 2}])
+    report = check_report([{"session": "s", "schema_version": 2}])
 
     assert {(r.kind, r.code) for r in report.refusals} == {
         ("manifest", "schema-version-unsupported"),
@@ -319,6 +328,11 @@ def test_a_version_this_redsun_does_not_read_carries_its_code(tmp_path: Path) ->
             "v",
             "plugin-not-found",
         ),
+        (
+            {"stacks": {"st": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "st",
+            "plugin-not-found",
+        ),
     ],
     ids=[
         "plugin",
@@ -328,6 +342,7 @@ def test_a_version_this_redsun_does_not_read_carries_its_code(tmp_path: Path) ->
         "key",
         "service",
         "provider",
+        "stack",
     ],
 )
 def test_a_failed_component_names_its_cause(
@@ -336,6 +351,23 @@ def test_a_failed_component_names_its_cause(
     """Give a failed component the code of its cause."""
     report = check_report([{"session": "s", **section}])
     assert [c.code for c in report.components if c.name == name] == [code]
+
+
+def test_a_plugin_whose_manifest_was_skipped_is_not_missing(
+    an_old_plugin: None,
+) -> None:
+    """Give no code to a component whose plugin is installed but whose manifest was skipped."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {"d": {"plugin_name": "old-bundle", "plugin_id": "m"}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert (device.status, device.code) == ("failed", None)
 
 
 def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:

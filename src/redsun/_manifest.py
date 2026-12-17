@@ -314,6 +314,11 @@ def survey() -> list[Found]:
     return found
 
 
+def registered(name: str) -> bool:
+    """Return whether an installed distribution registers the plugin *name*, its manifest skipped or not."""
+    return any(plugin.name == name for plugin in entry_points(group=ENTRY_POINT_GROUP))
+
+
 def installed_as(plugin: EntryPoint) -> tuple[str | None, str | None]:
     """Return the name and version of the distribution registering *plugin*.
 

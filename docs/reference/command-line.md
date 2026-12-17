@@ -314,7 +314,7 @@ a code it doesn't know as no code at all. This release writes five:
 
 | Code | Carried by | Means |
 | --- | --- | --- |
-| `plugin-not-found` | a `failed` record of `check` | the plugin its entry names isn't installed, or the plugin's manifest lists no such id |
+| `plugin-not-found` | a `failed` record of `check` | the plugin its entry names isn't installed, or the plugin's manifest lists no such id; a plugin that is installed but whose manifest was skipped gets no code, and the `manifest` refusal at its name says why |
 | `frontend-unusable` | a `session` refusal of `check` | the frontend the files name is registered but can't be imported, such as `qt` without the packages of the `pyqt` or `pyside` extra; a frontend nothing registers gets no code |
 | `schema-version-unsupported` | a `manifest` refusal, or the `value` refusal of `check` at `schema_version` | the manifest or the session file gives a `schema_version` this `redsun` doesn't read |
 | `keyword-missing` | a `failed` record of `check`, and the `session` refusal of a presenter or view whose missing key stops the build | the entry leaves out a key that nothing else gives |
