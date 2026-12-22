@@ -348,6 +348,19 @@ def test_a_device_record_gives_the_services_its_manifest_suggests(
     assert record_of(report, "described").suggested_services is None
 
 
+def test_describe_leaves_out_a_suggestion_its_manifest_does_not_list(
+    a_plugin_suggesting_an_unlisted_service: None,
+) -> None:
+    """Refuse a suggestion of an unlisted service, and leave only that one out of the device's record."""
+    report = describe_report()
+
+    [board] = report.components
+    assert (board.status, board.suggested_services) == ("passed", {"axis": "ioc"})
+    assert [(r.kind, r.where) for r in report.refusals] == [
+        ("manifest", "odd-bundle.devices.board.suggested_services.prefix")
+    ]
+
+
 @pytest.mark.parametrize(
     ("device", "valid"),
     [

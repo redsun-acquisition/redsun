@@ -60,10 +60,11 @@ An entry written as a mapping:
 | `title` | text | none | views only: the text the window shows for the view |
 | `suggested_services` | mapping | none | devices only: the ids under `services` of the services the plugin ships for the device, by the constructor keyword each one's prefix fills |
 
-A manifest whose device names a service it does not list is left out. The
-suggestion tells a tool which service to add with the device; the session
-does not act on it, so a session file still declares each service it runs and
-may link the device to any service.
+A suggestion tells a tool which service to add with the device. The session
+never reads it, so a session file still declares each service it runs and may
+link the device to any service. For the same reason, a suggestion of a
+service the manifest does not list doesn't stop the manifest from loading,
+and [`redsun plugins`](command-line.md#plugins) reports it.
 
 ```yaml
 devices:

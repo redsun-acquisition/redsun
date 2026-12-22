@@ -283,6 +283,23 @@ def test_plugins_reports_each_registered_frontend(
     assert {"name": "qt", "status": "passed"} in frontends
 
 
+def test_plugins_reports_a_suggestion_its_manifest_does_not_list(
+    a_plugin_suggesting_an_unlisted_service: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Refuse a suggestion of a service the manifest does not list, and still list the plugin."""
+    assert main(["plugins"]) == 0
+
+    report = json.loads(capsys.readouterr().out)
+    assert [p["plugin_name"] for p in report["plugins"]] == ["odd-bundle"]
+    assert report["refusals"] == [
+        {
+            "kind": "manifest",
+            "where": "odd-bundle.devices.board.suggested_services.prefix",
+            "message": "device 'board' suggests service 'gone', which services does not list",
+        }
+    ]
+
+
 def test_plugins_without_a_qt_binding_reports_qt_failed(
     mock_plugin: None,
     capsys: pytest.CaptureFixture[str],

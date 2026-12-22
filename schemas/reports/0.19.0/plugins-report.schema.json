@@ -111,7 +111,7 @@
       "description": "Something a command refused: a manifest, a value or a session.",
       "properties": {
         "kind": {
-          "description": "What was refused; a reader treats a kind it does not know as any other refusal.\n\n`manifest` is a plugin manifest that was skipped, or a plugin or entry\nthat was not found; `value` a value of a session file that is refused,\nor that breaks the type or the limits its class declares; and `session`\na session that cannot be made or read at all, or an entry missing a key\nwithout which the build stops.",
+          "description": "What was refused; a reader treats a kind it does not know as any other refusal.\n\n`manifest` is a plugin manifest that was skipped, or a suggestion in one\nof a service it does not list; `value` a value of a session file that is\nrefused, or that breaks the type or the limits its class declares; and\n`session` a session that cannot be made or read at all, or an entry\nmissing a key without which the build stops.",
           "examples": [
             "manifest",
             "value",
@@ -121,7 +121,7 @@
           "type": "string"
         },
         "where": {
-          "description": "What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build.",
+          "description": "What it was found in: for a manifest, the name of the plugin, followed by the key path of a suggestion; for a value, its key path; for a session, the files, or the path of the entry that stops the build.",
           "title": "Where",
           "type": "string"
         },

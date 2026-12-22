@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import entry_points
 from importlib.resources import as_file, files
-from typing import TYPE_CHECKING, Annotated, Final, Self, TypeVar
+from typing import TYPE_CHECKING, Annotated, Final, TypeVar
 
 import yaml
 from pydantic import (
@@ -20,7 +20,6 @@ from pydantic import (
     ValidationError,
     WithJsonSchema,
     field_validator,
-    model_validator,
 )
 
 from redsun.services import STARTUP_TIMEOUT, STOP_TIMEOUT
@@ -226,18 +225,6 @@ class PluginManifest(BaseModel, extra="forbid", use_attribute_docstrings=True):
 
     hooks: dict[str, Listed] = {}
     """Hook provider classes by the short name a session file gives them."""
-
-    @model_validator(mode="after")
-    def suggested_services_listed(self) -> Self:
-        """Refuse a device suggesting a service this manifest does not list."""
-        for device_id, device in self.devices.items():
-            for service_id in (device.suggested_services or {}).values():
-                if service_id not in self.services:
-                    raise ValueError(
-                        f"device {device_id!r} suggests service {service_id!r}, "
-                        "which services does not list"
-                    )
-        return self
 
     @field_validator("schema_version")
     @classmethod

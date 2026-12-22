@@ -147,6 +147,28 @@ def mock_plugin() -> Generator[None, None, None]:
 
 
 @pytest.fixture
+def a_plugin_suggesting_an_unlisted_service(
+    tmp_path: Path,
+) -> Generator[None, None, None]:
+    """Present only `odd-bundle`, whose device suggests one service its manifest lists and one it does not."""
+    (tmp_path / "redsun.yaml").write_text(
+        "devices:\n"
+        "  board:\n"
+        "    class: mock_bundle.described:PrefixedDevice\n"
+        "    suggested_services: {axis: ioc, prefix: gone}\n"
+        "services:\n"
+        "  ioc: {module: mock_pkg.service.stand_in}\n"
+    )
+    entry = mock.Mock(spec=EntryPoint)
+    entry.name, entry.value, entry.dist = "odd-bundle", "redsun.yaml", None
+    with (
+        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
+        mock.patch("redsun._manifest.files", return_value=tmp_path),
+    ):
+        yield
+
+
+@pytest.fixture
 def a_bad_plugin_beside_a_good_one(tmp_path: Path) -> Generator[None, None, None]:
     """Present `mock_bundle` and a plugin whose manifest is invalid, neither with a distribution."""
     (tmp_path / "redsun.yaml").write_text("widgets: {}\n")
