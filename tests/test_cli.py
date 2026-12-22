@@ -607,18 +607,26 @@ def test_describe_s_schema_accepts_the_example_session_file(
     )
 
 
-def test_describe_keeps_what_a_plugin_prints_on_import_out_of_its_report(
-    mock_plugin: None, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("command", ["describe", "check"])
+def test_a_report_leaves_out_what_a_plugin_prints_on_import(
+    command: str, mock_plugin: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Send what a plugin prints while its classes are read to standard error, so standard output stays the report."""
+    session = tmp_path / "session.yaml"
+    session.write_text(
+        "session: s\n"
+        "devices:\n"
+        "  stage: {plugin_name: mock-bundle, plugin_id: mock-stage}\n"
+    )
+    arguments = [str(session)] if command == "check" else []
     real = parameters_of
 
     def noisy(*args: Any, **kwargs: Any) -> Any:
         print("a warning from the plugin")
         return real(*args, **kwargs)
 
-    with mock.patch("redsun._describe.parameters_of", side_effect=noisy):
-        assert main(["describe"]) == 0
+    with mock.patch(f"redsun._{command}.parameters_of", side_effect=noisy):
+        assert main([command, *arguments]) == 0
 
     printed = capsys.readouterr()
     json.loads(printed.out)

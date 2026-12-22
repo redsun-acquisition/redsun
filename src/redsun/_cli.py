@@ -269,7 +269,8 @@ def describe(arguments: CommandArguments) -> int:
 
 def check(arguments: CommandArguments) -> int:
     """Print whether the session the files describe would build, and return 1 on a refusal or a failure."""
-    with quiet_logs():
+    # importing a plugin may print, and standard output carries only the report
+    with quiet_logs(), redirect_stdout(sys.stderr):
         report = check_report(arguments.files)
     print_report(report)
     failed = any(c.status == "failed" for c in report.components) or any(
