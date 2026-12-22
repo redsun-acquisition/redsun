@@ -126,7 +126,7 @@
           "type": "string"
         },
         "message": {
-          "description": "What is wrong, as `redsun` logs it.",
+          "description": "What is wrong, written for a person to read.",
           "title": "Message",
           "type": "string"
         },

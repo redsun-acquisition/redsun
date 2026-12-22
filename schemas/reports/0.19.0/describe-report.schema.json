@@ -64,7 +64,7 @@
             }
           ],
           "default": null,
-          "description": "For a device, the services its plugin ships for it, empty when it suggests none.\n\nEach is given by the constructor keyword whose value its prefix fills, and\nis the id of a service under the same plugin's `services`, not a session\nkey. Absent on a presenter and a view.",
+          "description": "For a device, the services its plugin ships for it, empty when it suggests none.\n\nEach is given by the constructor keyword whose value its prefix fills, and\nis the id of a service under the same plugin's `services`, not a session\nkey. A suggestion of a service the plugin does not list is left out and\nis one of the report's `refusals`. Absent on a presenter and a view.",
           "title": "Suggested Services"
         },
         "notes": {
@@ -126,7 +126,7 @@
           "type": "string"
         },
         "message": {
-          "description": "What is wrong, as `redsun` logs it.",
+          "description": "What is wrong, written for a person to read.",
           "title": "Message",
           "type": "string"
         },

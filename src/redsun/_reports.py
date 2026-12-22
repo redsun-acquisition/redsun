@@ -49,7 +49,7 @@ class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
     """What it was found in: for a manifest, the name of the plugin, followed by the key path of a suggestion; for a value, its key path; for a session, the files, or the path of the entry that stops the build."""
 
     message: str
-    """What is wrong, as `redsun` logs it."""
+    """What is wrong, written for a person to read."""
 
     code: str | None = Field(
         default=None,
@@ -225,7 +225,8 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     Each is given by the constructor keyword whose value its prefix fills, and
     is the id of a service under the same plugin's `services`, not a session
-    key. Absent on a presenter and a view.
+    key. A suggestion of a service the plugin does not list is left out and
+    is one of the report's `refusals`. Absent on a presenter and a view.
     """
 
     notes: dict[str, str] | None = None
