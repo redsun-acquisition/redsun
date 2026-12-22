@@ -10513,8 +10513,9 @@ cannot say is still said in Python before <code>build</code> runs.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If the configuration does not name the session: with no class of
-its own, it has no class name to fall back on.</p>
+                <p>If the configuration gives a <code>schema_version</code> this redsun does not
+read, or does not name the session: with no class of its own, it
+has no class name to fall back on.</p>
               </div>
             </td>
           </tr>
@@ -10535,7 +10536,8 @@ against.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If it names one whose packages are not installed.</p>
+                <p>If it names one that cannot be imported, such as one whose
+packages are not installed.</p>
               </div>
             </td>
           </tr>

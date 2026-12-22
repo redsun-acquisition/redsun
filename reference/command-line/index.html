@@ -7060,13 +7060,54 @@ A launcher that kills the process sooner skips what is left of the shutdown.</p>
 </tr>
 <tr>
 <td><code>refusals</code></td>
-<td>what the command refused, each with a <code>kind</code>, <code>where</code> it was found and a <code>message</code>; empty when nothing is</td>
+<td>what the command refused, each with a <code>kind</code>, <code>where</code> it was found, a <code>message</code> and, when its cause has one, a <code>code</code>; empty when nothing is</td>
 </tr>
 </tbody>
 </table>
 <p>A refusal's <code>kind</code> is <code>manifest</code>, <code>value</code> or <code>session</code>. A later release may
 add kinds this page doesn't list, so have your program treat a kind it
 doesn't know like any other refusal.</p>
+<p>A refusal, and a <code>failed</code> record among the <code>components</code> of <code>check</code>, may
+carry a <code>code</code> naming its cause, so your program can act on the cause
+without reading the message. The schemas give a code as a plain string, not
+a fixed list, because a later release may add codes: have your program treat
+a code it doesn't know as no code at all. This release writes five:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Carried by</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plugin-not-found</code></td>
+<td>a <code>failed</code> record of <code>check</code></td>
+<td>the plugin its entry names isn't installed, or the plugin's manifest lists no such id; a plugin that is installed but whose manifest was skipped gets no code, and the <code>manifest</code> refusal at its name says why</td>
+</tr>
+<tr>
+<td><code>frontend-unusable</code></td>
+<td>a <code>session</code> refusal of <code>check</code></td>
+<td>the frontend the files name is registered but can't be imported, such as <code>qt</code> without the packages of the <code>pyqt</code> or <code>pyside</code> extra; a frontend nothing registers gets no code</td>
+</tr>
+<tr>
+<td><code>schema-version-unsupported</code></td>
+<td>a <code>manifest</code> refusal, or the <code>value</code> refusal of <code>check</code> at <code>schema_version</code></td>
+<td>the manifest or the session file gives a whole number as <code>schema_version</code> that this <code>redsun</code> doesn't read; a <code>schema_version</code> that is no whole number, such as <code>"1"</code>, gets no code. Either way, <code>check</code> stops at the version of a session file and doesn't read its other keys</td>
+</tr>
+<tr>
+<td><code>keyword-missing</code></td>
+<td>a <code>failed</code> record of <code>check</code>, and the <code>session</code> refusal of a presenter or view whose missing key stops the build</td>
+<td>the entry leaves out a key that nothing else gives</td>
+</tr>
+<tr>
+<td><code>key-not-taken</code></td>
+<td>a <code>failed</code> record of <code>check</code></td>
+<td>the entry gives a key its class doesn't take</td>
+</tr>
+</tbody>
+</table>
 <p><code>redsun_version</code> names the release that wrote a report. A report's shape is
 fixed once a release ships it; on <code>main</code> it may still change.</p>
 <p>Each report has a <abbr title="JavaScript Object Notation. A plain-text format for data that programs exchange, which the reports of the redsun command are written in.">JSON</abbr> Schema, a file that says exactly which keys the report
