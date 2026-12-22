@@ -61,6 +61,10 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         ValueError,
         yaml.YAMLError,
     ) as e:
+        found = value_refusals(e) if isinstance(e, ConfigurationError) else []
+        # a version is refused by its key, a missing session name as the whole file
+        if any(refusal.where == "schema_version" for refusal in found):
+            return CheckReport(refusals=[*refusals, *found])
         code = "frontend-unusable" if isinstance(e, UnusableFrontend) else None
         return CheckReport(
             refusals=[

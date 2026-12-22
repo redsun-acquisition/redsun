@@ -302,6 +302,26 @@ def test_a_frontend_that_fails_to_load_stops_a_check(error: Exception) -> None:
     assert "Install" not in refusal.message
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"session": "s", "frontend": "later"},
+        {"session": "s", "frontend": {"name": "qt"}},
+        {"name": "s"},
+    ],
+    ids=["unknown frontend", "frontend of another shape", "session key renamed"],
+)
+def test_a_file_of_another_format_is_refused_by_its_version(
+    written: dict[str, Any],
+) -> None:
+    """Refuse a file of a format this redsun does not read by its version, before a key that format writes otherwise."""
+    report = check_report([{"schema_version": 2, **written}])
+
+    assert [(r.kind, r.where, r.code) for r in report.refusals] == [
+        ("value", "schema_version", "schema-version-unsupported")
+    ]
+
+
 def test_a_skipped_manifest_is_a_refusal_of_the_check(
     a_bad_plugin_beside_a_good_one: None,
 ) -> None:

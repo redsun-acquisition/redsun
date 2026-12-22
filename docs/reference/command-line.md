@@ -316,7 +316,7 @@ a code it doesn't know as no code at all. This release writes five:
 | --- | --- | --- |
 | `plugin-not-found` | a `failed` record of `check` | the plugin its entry names isn't installed, or the plugin's manifest lists no such id; a plugin that is installed but whose manifest was skipped gets no code, and the `manifest` refusal at its name says why |
 | `frontend-unusable` | a `session` refusal of `check` | the frontend the files name is registered but can't be imported, such as `qt` without the packages of the `pyqt` or `pyside` extra; a frontend nothing registers gets no code |
-| `schema-version-unsupported` | a `manifest` refusal, or the `value` refusal of `check` at `schema_version` | the manifest or the session file gives a whole number as `schema_version` that this `redsun` doesn't read; a `schema_version` that is no whole number, such as `"1"`, gets no code |
+| `schema-version-unsupported` | a `manifest` refusal, or the `value` refusal of `check` at `schema_version` | the manifest or the session file gives a whole number as `schema_version` that this `redsun` doesn't read; a `schema_version` that is no whole number, such as `"1"`, gets no code. Either way, `check` stops at the version of a session file and doesn't read its other keys |
 | `keyword-missing` | a `failed` record of `check`, and the `session` refusal of a presenter or view whose missing key stops the build | the entry leaves out a key that nothing else gives |
 | `key-not-taken` | a `failed` record of `check` | the entry gives a key its class doesn't take |
 

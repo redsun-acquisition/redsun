@@ -486,8 +486,9 @@ class Session(BuildableSession):
         Raises
         ------
         ConfigurationError
-            If the configuration does not name the session: with no class of
-            its own, it has no class name to fall back on.
+            If the configuration gives a `schema_version` this redsun does not
+            read, or does not name the session: with no class of its own, it
+            has no class name to fall back on.
         ValueError
             If the configuration names a frontend no session is built
             against.
@@ -498,6 +499,11 @@ class Session(BuildableSession):
             If it names one this session is not built against.
         """
         config = load(source)
+        # first, since another format may write the keys read below otherwise
+        if "schema_version" in config:
+            validate_session(
+                as_sources(source), {"schema_version": config["schema_version"]}
+            )
         if not config.get("session"):
             raise ConfigurationError(
                 [label(s) for s in as_sources(source)],
