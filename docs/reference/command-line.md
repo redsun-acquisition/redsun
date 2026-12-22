@@ -105,6 +105,12 @@ file names. A plugin whose manifest can't be read or is invalid is left out
 of `plugins` and listed among the `refusals`, with `manifest` as its `kind`,
 and the command still exits with 0.
 
+A device whose [`suggested_services`](plugin-manifest.md#entries) names a
+service its manifest doesn't list gives a `manifest` refusal too. Its `where`
+is the plugin's name followed by the key path of the suggestion, such as
+`mylab.devices.motor.suggested_services.prefix`, and the plugin is still
+listed.
+
 The command imports each frontend to find its `status`, `qt` included. A
 frontend whose packages are missing, such as `qt` with no Qt binding
 installed, is `failed`, with a `reason` saying why, and the command still
@@ -199,9 +205,11 @@ with the reason: a parameter without an annotation becomes a key that takes
 any value, and a parameter whose default cannot be written as JSON has no
 `default` in the definition and is not required. A plugin whose manifest
 can't be read or is invalid is listed among the `refusals`, and the other
-plugins are still described. `redsun check` gives the verdict on a whole
-session file, so `describe` exits with 0 whenever it prints its report,
-refusals and failed components included.
+plugins are still described. A device suggesting a service its manifest
+doesn't list gives the same refusal as in `plugins`, and its record leaves
+that suggestion out of `suggested_services`. `redsun check` gives the verdict
+on a whole session file, so `describe` exits with 0 whenever it prints its
+report, refusals and failed components included.
 
 ### `check`
 
@@ -245,7 +253,9 @@ string, so a `services` entry that maps a service to a device key whose type
 is a model is a `value` refusal too, at `services.<key>`. A session that can't be read, or a
 presenter or view missing a key that stops the whole build, is a `session`
 refusal: at the files in the first case, with `components` and `lookups`
-empty, and at the entry's path in the second.
+empty, and at the entry's path in the second. `check` doesn't refuse a
+suggestion of a service the manifest doesn't list, because the build never
+reads it.
 
 Because a check builds nothing, it can't see what a constructor checks
 itself, what `setup` does, the members of a `SignalGroup`, the placements a

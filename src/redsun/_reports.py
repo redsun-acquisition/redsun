@@ -12,7 +12,7 @@ from ._config import frontends
 from ._manifest import survey
 
 if TYPE_CHECKING:
-    from ._manifest import Found
+    from ._manifest import Found, PluginManifest
 
 DIALECT: Final = "https://json-schema.org/draft/2020-12/schema"
 """The JSON Schema dialect the schemas of the reports are written in."""
@@ -38,18 +38,18 @@ class Refusal(BaseModel, frozen=True, use_attribute_docstrings=True):
     kind: str = Field(examples=["manifest", "value", "session"])
     """What was refused; a reader treats a kind it does not know as any other refusal.
 
-    `manifest` is a plugin manifest that was skipped, or a plugin or entry
-    that was not found; `value` a value of a session file that is refused,
-    or that breaks the type or the limits its class declares; and `session`
-    a session that cannot be made or read at all, or an entry missing a key
-    without which the build stops.
+    `manifest` is a plugin manifest that was skipped, or a suggestion in one
+    of a service it does not list; `value` a value of a session file that is
+    refused, or that breaks the type or the limits its class declares; and
+    `session` a session that cannot be made or read at all, or an entry
+    missing a key without which the build stops.
     """
 
     where: str
-    """What it was found in: for a manifest, the name of the plugin; for a value, its key path; for a session, the files, or the path of the entry that stops the build."""
+    """What it was found in: for a manifest, the name of the plugin, followed by the key path of a suggestion; for a value, its key path; for a session, the files, or the path of the entry that stops the build."""
 
     message: str
-    """What is wrong, as `redsun` logs it."""
+    """What is wrong, written for a person to read."""
 
     code: str | None = Field(
         default=None,
@@ -225,7 +225,8 @@ class Described(BaseModel, frozen=True, use_attribute_docstrings=True):
 
     Each is given by the constructor keyword whose value its prefix fills, and
     is the id of a service under the same plugin's `services`, not a session
-    key. Absent on a presenter and a view.
+    key. A suggestion of a service the plugin does not list is left out and
+    is one of the report's `refusals`. Absent on a presenter and a view.
     """
 
     notes: dict[str, str] | None = None
@@ -257,14 +258,30 @@ def manifest_refusal(found: Found) -> Refusal:
     )
 
 
+def suggestion_refusals(plugin_name: str, manifest: PluginManifest) -> list[Refusal]:
+    """Return the refusal of each service a device of *manifest* suggests and the manifest does not list."""
+    return [
+        Refusal(
+            kind="manifest",
+            where=f"{plugin_name}.devices.{device_id}.suggested_services.{keyword}",
+            message=f"device {device_id!r} suggests service {service_id!r}, "
+            "which services does not list",
+        )
+        for device_id, device in manifest.devices.items()
+        for keyword, service_id in (device.suggested_services or {}).items()
+        if service_id not in manifest.services
+    ]
+
+
 def plugins_report() -> PluginsReport:
-    """Return the installed plugins and the registered frontends, with a refusal for each manifest that was skipped."""
+    """Return the installed plugins and the registered frontends, with a refusal for each manifest that was skipped and each suggestion of an unlisted service."""
     plugins: list[Plugin] = []
     refusals: list[Refusal] = []
     for found in survey():
         if found.manifest is None:
             refusals.append(manifest_refusal(found))
             continue
+        refusals.extend(suggestion_refusals(found.name, found.manifest))
         entries: list[Entry] = []
         for group in GROUPS:
             for plugin_id, listed in sorted(getattr(found.manifest, group).items()):

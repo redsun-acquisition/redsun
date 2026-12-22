@@ -157,18 +157,16 @@ def test_a_device_may_suggest_a_service_its_manifest_lists() -> None:
     jsonschema.validate(manifest, PluginManifest.model_json_schema())
 
 
-def test_a_device_suggestion_the_manifest_cannot_follow_is_refused() -> None:
-    """Refuse a device suggesting a service its manifest does not list."""
+def test_a_manifest_loads_with_a_suggestion_it_does_not_list() -> None:
+    """Load a manifest whose device suggests a service it does not list."""
     manifest = {
         "devices": {
             "board": {"class": "m:Board", "suggested_services": {"prefix": "gone"}}
         },
         "services": {"ioc": {"module": "m.ioc"}},
     }
-    message = "device 'board' suggests service 'gone', which services does not list"
 
-    with pytest.raises(pydantic.ValidationError, match=re.escape(message)):
-        PluginManifest.model_validate(manifest)
+    PluginManifest.model_validate(manifest)
 
 
 def test_the_manifest_schema_takes_an_entry_as_a_mapping() -> None:

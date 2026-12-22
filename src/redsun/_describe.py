@@ -18,6 +18,7 @@ from ._reports import (
     DescribeReport,
     Refusal,
     manifest_refusal,
+    suggestion_refusals,
 )
 from .session._base import HELD
 from .session._declarations import SESSION_KEYWORDS
@@ -25,6 +26,8 @@ from .session._factories import parameters_of
 from .session._plugins import installed, resolve
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from ._manifest import ListedClass, PluginManifest
     from .session._factories import Parameters
 
@@ -50,8 +53,11 @@ def describe_report() -> DescribeReport:
         if found.manifest is None:
             refusals.append(manifest_refusal(found))
             continue
+        refusals.extend(suggestion_refusals(found.name, found.manifest))
         for group, plugin_id, listed in listed_entries(found.manifest):
-            record, model = described(found.name, group, plugin_id, listed)
+            record, model = described(
+                found.name, group, plugin_id, listed, found.manifest.services.keys()
+            )
             records.append(record)
             if model is not None:
                 describable.append((record, *model))
@@ -108,9 +114,17 @@ def listed_entries(manifest: PluginManifest) -> list[tuple[str, str, ListedClass
 
 
 def described(
-    plugin_name: str, group: str, plugin_id: str, listed: ListedClass
+    plugin_name: str,
+    group: str,
+    plugin_id: str,
+    listed: ListedClass,
+    services: Collection[str],
 ) -> tuple[dict[str, Any], tuple[type[BaseModel], Parameters] | None]:
-    """Return the record of one entry, and its model with the parameters it reads when its class can be described."""
+    """Return the record of one entry, and its model with the parameters it reads when its class can be described.
+
+    A device's record keeps only the suggestions naming one of *services*, the
+    ids of the services its manifest lists.
+    """
     record: dict[str, Any] = {
         "plugin_name": plugin_name,
         "group": group,
@@ -118,7 +132,11 @@ def described(
         "class": listed.class_path,
     }
     if isinstance(listed, ListedDevice):
-        record["suggested_services"] = listed.suggested_services or {}
+        record["suggested_services"] = {
+            keyword: service_id
+            for keyword, service_id in (listed.suggested_services or {}).items()
+            if service_id in services
+        }
     try:
         cls = resolve(plugin_name, plugin_id, group)
         if cls is None:
