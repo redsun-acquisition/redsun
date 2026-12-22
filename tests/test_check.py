@@ -736,3 +736,26 @@ def test_check_fails_a_device_entry_the_build_refuses(
     failed = [c.name for c in report.components if c.status == "failed"]
     refused = [(r.kind, "device 'd'" in r.message) for r in report.refusals]
     assert failed == ["d"] or refused == [("session", True)]
+
+
+def test_a_suggestion_its_manifest_does_not_list_passes_a_check(
+    a_plugin_suggesting_an_unlisted_service: None,
+) -> None:
+    """Pass a device whose manifest suggests a service it does not list, since the build never reads the suggestion."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {
+                    "b": {
+                        "plugin_name": "odd-bundle",
+                        "plugin_id": "board",
+                        "prefix": "X:",
+                    }
+                },
+            }
+        ]
+    )
+
+    assert report.refusals == []
+    assert [c.status for c in report.components] == ["passed"]

@@ -253,7 +253,9 @@ string, so a `services` entry that maps a service to a device key whose type
 is a model is a `value` refusal too, at `services.<key>`. A session that can't be read, or a
 presenter or view missing a key that stops the whole build, is a `session`
 refusal: at the files in the first case, with `components` and `lookups`
-empty, and at the entry's path in the second.
+empty, and at the entry's path in the second. `check` doesn't refuse a
+suggestion of a service the manifest doesn't list, because the build never
+reads it.
 
 Because a check builds nothing, it can't see what a constructor checks
 itself, what `setup` does, the members of a `SignalGroup`, the placements a
