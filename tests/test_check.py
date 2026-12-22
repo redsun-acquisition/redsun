@@ -5,19 +5,45 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from contextlib import contextmanager
+from importlib.metadata import EntryPoint
 from typing import TYPE_CHECKING, Any
+from unittest import mock
 
 import pytest
 
 from redsun._check import check_report
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from redsun._reports import CheckReport
 
 BUNDLE = {"plugin_name": "mock-bundle"}
 """The plugin every entry below names, as `mock_plugin` installs it."""
+
+
+@pytest.fixture
+def an_old_plugin(tmp_path: Path) -> Generator[None, None, None]:
+    """Install only the plugin `old-bundle`, whose manifest is written for `schema_version` 2."""
+    with installed_alone(tmp_path, "old-bundle", "schema_version: 2\n"):
+        yield
+
+
+@contextmanager
+def installed_alone(
+    folder: Path, name: str, manifest: str
+) -> Generator[None, None, None]:
+    """Install *name* as the only plugin, with *manifest* written in *folder*."""
+    (folder / "redsun.yaml").write_text(manifest)
+    entry = mock.Mock(spec=EntryPoint)
+    entry.name, entry.value, entry.dist = name, "redsun.yaml", None
+    with (
+        mock.patch("redsun._manifest.entry_points", return_value=[entry]),
+        mock.patch("redsun._manifest.files", return_value=folder),
+    ):
+        yield
 
 
 def records(report: CheckReport) -> dict[str, str]:
@@ -153,10 +179,12 @@ def test_a_check_report_holds_four_keys(mock_plugin: None) -> None:
 def test_what_stops_a_check(
     mock_plugin: None, config: dict[str, Any], kind: str
 ) -> None:
-    """Report one refusal and no records for a file that cannot be read at all."""
+    """Report one refusal, with no code, and no records for a file that cannot be read at all."""
     report = check_report([config])
 
-    assert [refusal.kind for refusal in report.refusals] == [kind]
+    assert [(refusal.kind, refusal.code) for refusal in report.refusals] == [
+        (kind, None)
+    ]
     assert report.components == []
     assert report.lookups == []
 
@@ -249,8 +277,49 @@ def test_a_file_for_a_frontend_not_installed_stops_a_check(
     report = check_report([{"session": "s", "frontend": "qt"}])
 
     [refusal] = report.refusals
-    assert refusal.kind == "session"
+    assert (refusal.kind, refusal.code) == ("session", "frontend-unusable")
     assert "'pyqt'" in refusal.message
+
+
+@pytest.mark.parametrize(
+    "error",
+    [AttributeError("no NoSuchSession"), RuntimeError("broken"), ValueError("QT_API")],
+    ids=lambda error: type(error).__name__,
+)
+def test_a_frontend_that_fails_to_load_stops_a_check(error: Exception) -> None:
+    """Report a registered frontend as unusable whatever error loading it raises, with no advice to install it."""
+    entry_point = mock.Mock(spec=EntryPoint)
+    entry_point.load.side_effect = error
+
+    with mock.patch(
+        "redsun.session._base.frontends", return_value={"broken": entry_point}
+    ):
+        report = check_report([{"session": "s", "frontend": "broken"}])
+
+    [refusal] = report.refusals
+    assert (refusal.kind, refusal.code) == ("session", "frontend-unusable")
+    assert str(error) in refusal.message
+    assert "Install" not in refusal.message
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"session": "s", "frontend": "later"},
+        {"session": "s", "frontend": {"name": "qt"}},
+        {"name": "s"},
+    ],
+    ids=["unknown frontend", "frontend of another shape", "session key renamed"],
+)
+def test_a_file_of_another_format_is_refused_by_its_version(
+    written: dict[str, Any],
+) -> None:
+    """Refuse a file of a format this redsun does not read by its version, before a key that format writes otherwise."""
+    report = check_report([{"schema_version": 2, **written}])
+
+    assert [(r.kind, r.where, r.code) for r in report.refusals] == [
+        ("value", "schema_version", "schema-version-unsupported")
+    ]
 
 
 def test_a_skipped_manifest_is_a_refusal_of_the_check(
@@ -260,6 +329,129 @@ def test_a_skipped_manifest_is_a_refusal_of_the_check(
     report = check_report([{"session": "s"}])
 
     assert [(p.kind, p.where) for p in report.refusals] == [("manifest", "bad-bundle")]
+
+
+def test_a_version_this_redsun_does_not_read_carries_its_code(
+    an_old_plugin: None,
+) -> None:
+    """Give the refusal of a session file or a manifest of another format the code `schema-version-unsupported`."""
+    report = check_report([{"session": "s", "schema_version": 2}])
+
+    assert {(r.kind, r.code) for r in report.refusals} == {
+        ("manifest", "schema-version-unsupported"),
+        ("value", "schema-version-unsupported"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [('"1"', "1"), ("1.5", 1.5), ("true", True)],
+    ids=["string", "fraction", "boolean"],
+)
+def test_a_version_that_is_no_whole_number_carries_no_code(
+    tmp_path: Path, written: str, value: object
+) -> None:
+    """Give no code to the refusal of a `schema_version` that is no whole number, in a manifest or a session file."""
+    with installed_alone(tmp_path, "odd-bundle", f"schema_version: {written}\n"):
+        report = check_report([{"session": "s", "schema_version": value}])
+
+    assert {(r.kind, r.code) for r in report.refusals} == {
+        ("manifest", None),
+        ("value", None),
+    }
+
+
+def test_a_listed_class_that_cannot_be_imported_carries_no_code(tmp_path: Path) -> None:
+    """Give no code to a component whose plugin lists a class that cannot be imported."""
+    entry = {"plugin_name": "odd-bundle", "plugin_id": "broken"}
+    with installed_alone(
+        tmp_path, "odd-bundle", "devices:\n  broken: nowhere_at_all:Thing\n"
+    ):
+        report = check_report([{"session": "s", "devices": {"d": entry}}])
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert (device.status, device.code) == ("failed", None)
+    assert device.reason is not None and device.reason.startswith("cannot import")
+
+
+@pytest.mark.parametrize(
+    ("section", "name", "code"),
+    [
+        (
+            {"devices": {"d": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "d",
+            "plugin-not-found",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "absent"}}},
+            "d",
+            "plugin-not-found",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "prefixed"}}},
+            "d",
+            "keyword-missing",
+        ),
+        (
+            {"presenters": {"p": {**BUNDLE, "plugin_id": "labelled"}}},
+            "p",
+            "keyword-missing",
+        ),
+        (
+            {"devices": {"d": {**BUNDLE, "plugin_id": "mock-stage", "speed": 1}}},
+            "d",
+            "key-not-taken",
+        ),
+        (
+            {"services": {"s": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "s",
+            "plugin-not-found",
+        ),
+        (
+            {"providers": {"v": {**BUNDLE, "plugin_id": "absent"}}},
+            "v",
+            "plugin-not-found",
+        ),
+        (
+            {"stacks": {"st": {"plugin_name": "nope", "plugin_id": "x"}}},
+            "st",
+            "plugin-not-found",
+        ),
+    ],
+    ids=[
+        "plugin",
+        "plugin-id",
+        "device-keyword",
+        "presenter-keyword",
+        "key",
+        "service",
+        "provider",
+        "stack",
+    ],
+)
+def test_a_failed_component_names_its_cause(
+    mock_plugin: None, section: dict[str, Any], name: str, code: str
+) -> None:
+    """Give a failed component the code of its cause."""
+    report = check_report([{"session": "s", **section}])
+    assert [c.code for c in report.components if c.name == name] == [code]
+
+
+def test_a_plugin_whose_manifest_was_skipped_is_not_missing(
+    an_old_plugin: None,
+) -> None:
+    """Give no code to a component whose plugin is installed but whose manifest was skipped."""
+    report = check_report(
+        [
+            {
+                "session": "s",
+                "devices": {"d": {"plugin_name": "old-bundle", "plugin_id": "m"}},
+            }
+        ]
+    )
+
+    [device] = [c for c in report.components if c.name == "d"]
+    assert (device.status, device.code) == ("failed", None)
 
 
 def test_a_check_writes_nothing(mock_plugin: None, tmp_path: Path) -> None:
@@ -358,6 +550,7 @@ def test_a_presenter_missing_a_plain_key_stops_the_build(mock_plugin: None) -> N
     assert records(report) == {"p": "failed", "q": "passed"}
     [refusal] = report.refusals
     assert (refusal.kind, refusal.where) == ("session", "presenters.p")
+    assert refusal.code == "keyword-missing"
     assert "'label' (str)" in refusal.message
 
 

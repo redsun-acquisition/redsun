@@ -179,11 +179,13 @@ build, where the build stops at the first:
 {
   "refusals": [
     {"kind": "session", "where": "presenters.ctrl",
-     "message": "'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them."}
+     "message": "'ctrl' asks for 'label' (str), which nothing in the session provides. A component names the values it needs, and the session is not one of them.",
+     "code": "keyword-missing"}
   ],
   "components": [
     {"name": "ctrl", "group": "presenters", "plugin_name": "mylab", "plugin_id": "controller",
-     "class": "mylab.controllers:MyController", "status": "failed", "reason": "missing 'label'"}
+     "class": "mylab.controllers:MyController", "status": "failed", "reason": "missing 'label'",
+     "code": "keyword-missing"}
   ]
 }
 ```

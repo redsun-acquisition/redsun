@@ -286,6 +286,9 @@ class Found:
     problem: str
     """Why the manifest was skipped, empty when it was not."""
 
+    code: str | None = None
+    """The cause of the skip, for a program that acts on it; `None` when it names none."""
+
 
 def survey() -> list[Found]:
     """Read the manifest of every installed plugin, the skipped ones included.
@@ -296,7 +299,7 @@ def survey() -> list[Found]:
     """
     found = []
     for plugin in entry_points(group=ENTRY_POINT_GROUP):
-        manifest, problem = read_manifest(plugin.name, plugin.value)
+        manifest, problem, code = read_manifest(plugin.name, plugin.value)
         distribution, version = installed_as(plugin)
         found.append(
             Found(
@@ -305,9 +308,15 @@ def survey() -> list[Found]:
                 version=version,
                 manifest=manifest,
                 problem=problem,
+                code=code,
             )
         )
     return found
+
+
+def registered(name: str) -> bool:
+    """Return whether an installed distribution registers the plugin *name*, its manifest skipped or not."""
+    return any(plugin.name == name for plugin in entry_points(group=ENTRY_POINT_GROUP))
 
 
 def installed_as(plugin: EntryPoint) -> tuple[str | None, str | None]:
@@ -324,23 +333,47 @@ def installed_as(plugin: EntryPoint) -> tuple[str | None, str | None]:
         return None, None
 
 
-def read_manifest(name: str, value: str) -> tuple[PluginManifest | None, str]:
-    """Return the manifest the entry point *name* gives as *value*, or why it is skipped."""
+def read_manifest(
+    name: str, value: str
+) -> tuple[PluginManifest | None, str, str | None]:
+    """Return the manifest the entry point *name* gives as *value*, or why it is skipped.
+
+    The third item is the code of the skip: `schema-version-unsupported` when
+    the manifest's `schema_version` is a whole number this redsun does not
+    read, `None` otherwise.
+    """
     try:
         resource = files(name.replace("-", "_")) / value
         with as_file(resource) as path, open(path) as f:
             manifest = PluginManifest.model_validate(yaml.safe_load(f) or {})
     except (ImportError, OSError, yaml.YAMLError) as e:
-        return None, f"manifest {value} could not be read and was skipped: {e}"
+        return None, f"manifest {value} could not be read and was skipped: {e}", None
     except ValidationError as e:
         lines = "\n".join(f"  {line}" for line in problem_lines(e))
-        return None, f"manifest {path} is invalid and was skipped:\n{lines}"
-    if manifest.name is not None and manifest.name != name:
-        return None, f'manifest {path} names itself "{manifest.name}" and was skipped.'
-    if manifest.hooks and name != OWN_PLUGIN:
-        return None, (
-            f"manifest {value} has a hooks section and was skipped: "
-            "only redsun ships short hook names. Name the provider by its "
-            "class path, module:ClassName, in the session."
+        # a version that is no whole number fails its type, not the version check
+        versioned = any(
+            p["loc"] == ("schema_version",) and p["type"] == "value_error"
+            for p in e.errors()
         )
-    return manifest, ""
+        return (
+            None,
+            f"manifest {path} is invalid and was skipped:\n{lines}",
+            "schema-version-unsupported" if versioned else None,
+        )
+    if manifest.name is not None and manifest.name != name:
+        return (
+            None,
+            f'manifest {path} names itself "{manifest.name}" and was skipped.',
+            None,
+        )
+    if manifest.hooks and name != OWN_PLUGIN:
+        return (
+            None,
+            (
+                f"manifest {value} has a hooks section and was skipped: "
+                "only redsun ships short hook names. Name the provider by its "
+                "class path, module:ClassName, in the session."
+            ),
+            None,
+        )
+    return manifest, "", None

@@ -22,11 +22,17 @@ from ._reports import CheckReport, Component, Lookup, Refusal, manifest_refusal
 from ._structural import unwrap, without_none
 from .injection._provides import shared_keys
 from .ports._wiring import class_ports
-from .session._base import HELD, Session, unaccepted, unanswered_message
+from .session._base import (
+    HELD,
+    Session,
+    UnusableFrontend,
+    unaccepted,
+    unanswered_message,
+)
 from .session._declarations import Layer
 from .session._factories import parameters_of
 from .session._layout import resolved_layout
-from .session._plugins import load_providers, resolve
+from .session._plugins import PluginNotFound, load_providers, resolve
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -55,8 +61,16 @@ def check_report(files: Sequence[Source]) -> CheckReport:
         ValueError,
         yaml.YAMLError,
     ) as e:
+        found = value_refusals(e) if isinstance(e, ConfigurationError) else []
+        # a version is refused by its key, a missing session name as the whole file
+        if any(refusal.where == "schema_version" for refusal in found):
+            return CheckReport(refusals=[*refusals, *found])
+        code = "frontend-unusable" if isinstance(e, UnusableFrontend) else None
         return CheckReport(
-            refusals=[*refusals, Refusal(kind="session", where=where, message=str(e))]
+            refusals=[
+                *refusals,
+                Refusal(kind="session", where=where, message=str(e), code=code),
+            ]
         )
     try:
         config = session._read()
@@ -81,11 +95,18 @@ def check_report(files: Sequence[Source]) -> CheckReport:
 
 
 def value_refusals(error: ConfigurationError) -> list[Refusal]:
-    """Return one `value` refusal for each line *error* lists."""
+    """Return one `value` refusal for each line *error* lists.
+
+    The refusal of a `schema_version` that is a whole number this redsun does
+    not read carries the code `schema-version-unsupported`.
+    """
     refusals = []
     for line in error.problems:
         where, _, message = line.partition(": ")
-        refusals.append(Refusal(kind="value", where=where, message=message))
+        # the version check's message; a version that is no whole number fails its type
+        unread = where == "schema_version" and message.startswith("this redsun reads")
+        code = "schema-version-unsupported" if unread else None
+        refusals.append(Refusal(kind="value", where=where, message=message, code=code))
     return refusals
 
 
@@ -101,6 +122,7 @@ def component(
     entry: object,
     status: Status,
     reason: str | None = None,
+    code: str | None = None,
 ) -> Component:
     """Return the record of one component, its plugin read from its file *entry*."""
     return Component.model_validate(
@@ -112,14 +134,20 @@ def component(
             "class": None if cls is None else class_path(cls),
             "status": status,
             "reason": reason,
+            "code": code,
         }
     )
+
+
+def failure_code(failure: BaseException | None) -> str | None:
+    """Return the code of a component *failure*: `plugin-not-found` for a plugin not installed, or an id its manifest does not list; else `None`."""
+    return "plugin-not-found" if isinstance(failure, PluginNotFound) else None
 
 
 def components(
     session: Session,
     config: SessionFile,
-    decided: Mapping[str, tuple[Status, str]],
+    decided: Mapping[str, tuple[Status, str, str | None]],
 ) -> Iterator[Component]:
     """Yield a record for each component, stack, service and hook provider.
 
@@ -149,6 +177,7 @@ def components(
         missing = [
             s for s in declaration.services.values() if s not in session._services
         ]
+        code = failure_code(failure)
         if failure is None and missing:
             failure = LookupError(f"service {missing[0]!r} is not declared")
         if failure is None and declaration.refusal is None:
@@ -157,11 +186,14 @@ def components(
                 failure = TypeError(
                     f"its class takes no {', '.join(map(repr, refused))}"
                 )
+                code = "key-not-taken"
         status: Status = "passed" if failure is None else "failed"
         why = None if failure is None else str(failure)
         if failure is None and declaration.name in decided:
-            status, why = decided[declaration.name]
-        yield component(declaration.name, group, declaration.cls, entry, status, why)
+            status, why, code = decided[declaration.name]
+        yield component(
+            declaration.name, group, declaration.cls, entry, status, why, code
+        )
     for stack in session._stacks.values():
         yield component(
             stack.name, "stacks", stack.cls, config.stacks.get(stack.name), "passed"
@@ -175,18 +207,27 @@ def components(
             config.stacks[name],
             "failed",
             None if reason is None else str(reason),
+            failure_code(reason),
         )
     for name in session._services:
         yield component(name, "services", None, config.services.get(name), "passed")
     for name, error in session._unresolved_services.items():
         yield component(
-            name, "services", None, config.services.get(name), "failed", str(error)
+            name,
+            "services",
+            None,
+            config.services.get(name),
+            "failed",
+            str(error),
+            failure_code(error),
         )
     for name, entry in config.providers.items():
         try:
             cls = resolve(entry.plugin_name, entry.plugin_id, "providers")
         except PluginError as e:
-            yield component(name, "providers", None, entry, "failed", str(e))
+            yield component(
+                name, "providers", None, entry, "failed", str(e), failure_code(e)
+            )
             continue
         if cls is None:
             yield component(name, "providers", None, entry, "failed", "names no plugin")
@@ -201,7 +242,7 @@ def components(
 
 def constructor_findings(
     session: Session, config: SessionFile
-) -> tuple[list[Refusal], dict[str, tuple[Status, str]]]:
+) -> tuple[list[Refusal], dict[str, tuple[Status, str, str | None]]]:
     """Check the constructor keys of each device, presenter and view against its class.
 
     Returns a `value` refusal for each value of the wrong type or outside its
@@ -211,13 +252,14 @@ def constructor_findings(
     presenter or view missing a key the session cannot fill stops the build,
     so it is `failed` with a `session` refusal; one missing a key the session
     fills only if something provides its model type, or one a provider of
-    the session shares, is `undecided`. Values are checked as the file can
-    write them, so `"5"` is no number although `pydantic` would convert it. A
-    component the build's reading already refused, or whose class cannot be
-    described, is left out.
+    the session shares, is `undecided`. A missing key carries the code
+    `keyword-missing`, on the component and on its `session` refusal. Values
+    are checked as the file can write them, so `"5"` is no number although
+    `pydantic` would convert it. A component the build's reading already
+    refused, or whose class cannot be described, is left out.
     """
     refusals: list[Refusal] = []
-    decided: dict[str, tuple[Status, str]] = {}
+    decided: dict[str, tuple[Status, str, str | None]] = {}
     shared = shared_types(
         [*type(session).providers, *load_providers(config.providers).values()]
     )
@@ -242,7 +284,7 @@ def constructor_findings(
         except (PydanticUserError, TypeError, ValueError):
             continue
         if parameters.refusal is not None:
-            decided[declaration.name] = ("failed", parameters.refusal)
+            decided[declaration.name] = ("failed", parameters.refusal, None)
             continue
         path = entry_path(declaration, halves)
         refusals.extend(
@@ -296,13 +338,14 @@ def constructor_findings(
                     kind="session",
                     where=path,
                     message=unanswered_message(declaration.name, hints),
+                    code="keyword-missing",
                 )
             )
         if missing:
             reason = "; ".join(f"missing {key!r}" for key in missing)
-            decided[declaration.name] = ("failed", reason)
+            decided[declaration.name] = ("failed", reason, "keyword-missing")
         elif undecided:
-            decided[declaration.name] = ("undecided", "; ".join(undecided))
+            decided[declaration.name] = ("undecided", "; ".join(undecided), None)
     return refusals, decided
 
 
