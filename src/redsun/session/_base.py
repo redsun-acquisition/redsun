@@ -492,7 +492,8 @@ class Session(BuildableSession):
             If the configuration names a frontend no session is built
             against.
         ImportError
-            If it names one whose packages are not installed.
+            If it names one that cannot be imported, such as one whose
+            packages are not installed.
         TypeError
             If it names one this session is not built against.
         """
@@ -2791,11 +2792,17 @@ def base_for(cls: type[Session], frontend: object) -> type[Session]:
         )
     try:
         resolved: type[Session] = entry.load()
-    except ImportError as e:
+    # a QT_API qtpy does not know raises ValueError, a renamed class AttributeError
+    except (AttributeError, ImportError, RuntimeError, ValueError) as e:
+        advice = (
+            ". Install the packages it needs; the 'qt' frontend comes with the "
+            "'pyqt' and the 'pyside' extra."
+            if isinstance(e, ImportError)
+            else ""
+        )
         raise UnusableFrontend(
             f"the configuration names frontend {frontend!r}, which cannot be "
-            f"imported: {e}. Install the packages it needs; the 'qt' frontend "
-            "comes with the 'pyqt' and the 'pyside' extra."
+            f"imported: {e}{advice}"
         ) from e
     if issubclass(cls, resolved):
         return cls

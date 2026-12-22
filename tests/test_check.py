@@ -281,6 +281,27 @@ def test_a_file_for_a_frontend_not_installed_stops_a_check(
     assert "'pyqt'" in refusal.message
 
 
+@pytest.mark.parametrize(
+    "error",
+    [AttributeError("no NoSuchSession"), RuntimeError("broken"), ValueError("QT_API")],
+    ids=lambda error: type(error).__name__,
+)
+def test_a_frontend_that_fails_to_load_stops_a_check(error: Exception) -> None:
+    """Report a registered frontend as unusable whatever error loading it raises, with no advice to install it."""
+    entry_point = mock.Mock(spec=EntryPoint)
+    entry_point.load.side_effect = error
+
+    with mock.patch(
+        "redsun.session._base.frontends", return_value={"broken": entry_point}
+    ):
+        report = check_report([{"session": "s", "frontend": "broken"}])
+
+    [refusal] = report.refusals
+    assert (refusal.kind, refusal.code) == ("session", "frontend-unusable")
+    assert str(error) in refusal.message
+    assert "Install" not in refusal.message
+
+
 def test_a_skipped_manifest_is_a_refusal_of_the_check(
     a_bad_plugin_beside_a_good_one: None,
 ) -> None:
